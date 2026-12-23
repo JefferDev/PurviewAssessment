@@ -251,3 +251,50 @@ code, .pav-mono { font-family: "Cascadia Code", Consolas, "Courier New", monospa
   border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer; font-family: inherit; }
 .pav-chip:hover { border-color: var(--accent); }
 .pav-chip.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+
+/* ── Reglas DLP: condiciones, acciones, avisos y alertas ── */
+.pav-r-scope { font-size: 13.5px; color: var(--text-dim); margin: 10px 0 0; }
+.pav-r-note { margin: 12px 0 0; padding: 8px 12px; background: var(--yellow-bg); border: 1px solid var(--yellow-border);
+  border-radius: var(--radius-xs); font-size: 13.5px; color: var(--text-strong); }
+.pav-r-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.pav-r-table th { text-align: left; font-weight: 600; color: var(--text-dim); padding: 6px 10px; border-bottom: 1px solid var(--border-light); }
+.pav-r-table td { padding: 6px 10px; border-bottom: 1px solid var(--border); color: var(--text); }
+.pav-r-table .y { font-weight: 700; color: var(--accent); }
+.pav-rule { border: 1px solid var(--border); border-radius: var(--radius-sm); margin-top: 8px; background: var(--surface-2); }
+.pav-rule > summary { cursor: pointer; list-style: none; padding: 11px 14px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; font-size: 14px; color: var(--text-strong); }
+.pav-rule > summary::-webkit-details-marker { display: none; }
+.pav-rule > summary b { overflow-wrap: anywhere; }
+.pav-rule[open] > summary { border-bottom: 1px solid var(--border); }
+.pav-r-flow { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; padding: 14px; align-items: start; }
+.pav-r-flow section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px;
+  min-width: 0; overflow-wrap: anywhere; }
+.pav-r-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.pav-r-flow h4 { margin: 0 0 8px; font-size: 13px; color: var(--accent); }
+.pav-r-flow p { margin: 4px 0; font-size: 13.5px; color: var(--text); }
+.pav-r-flow p.pav-r-none { color: var(--text-dim); }
+.pav-r-grp, .pav-r-sub { border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 9px 11px; background: var(--surface-2); }
+.pav-r-sub { border-style: dashed; background: none; }
+.pav-r-exc { border: 1px solid var(--red-border); background: var(--red-bg); border-radius: var(--radius-xs); padding: 9px 11px; margin-top: 8px; }
+.pav-r-gn { font-weight: 600; font-size: 13px; color: var(--text-strong); margin-bottom: 4px; }
+.pav-r-op { font-weight: 600; font-size: 13.5px; color: var(--text-strong); margin-bottom: 6px; }
+.pav-r-op:last-child { margin-bottom: 0; }
+.pav-r-val { font-weight: 400; }
+.pav-r-meta { font-size: 13px; color: var(--text-dim); margin: -2px 0 8px; }
+.pav-r-meta b { margin-right: 12px; }
+.pav-r-sits { display: flex; flex-wrap: wrap; gap: 6px; }
+.pav-r-sit { padding: 3px 9px; border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--text-strong); font-size: 12.5px; }
+.pav-r-sit.lbl { background: var(--purple-bg); }
+.pav-r-join { text-align: center; margin: 5px 0; }
+.pav-r-join span { display: inline-block; font-weight: 700; font-size: 12px; padding: 1px 10px; border-radius: 999px; background: var(--accent); color: var(--bg); }
+.pav-r-more { margin-top: 6px; }
+.pav-r-more > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.pav-r-ef { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; font-size: 13.5px; color: var(--text); }
+.pav-r-tec { margin: 0 14px 14px; font-size: 13px; }
+.pav-r-tec > summary { cursor: pointer; color: var(--text-dim); }
+.pav-r-pre { max-height: 320px; overflow: auto; white-space: pre; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-xs); padding: 12px; font-size: 12px; color: var(--text); }
+@media (max-width: 820px) {
+  .pav-r-flow { grid-template-columns: minmax(0, 1fr); }
+  .pav-rule > summary { flex-wrap: wrap; }
+}

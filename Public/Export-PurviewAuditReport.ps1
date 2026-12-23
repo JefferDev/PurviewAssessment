@@ -3,9 +3,9 @@ function Export-PurviewAuditReport {
 .SYNOPSIS
     Genera el informe de auditoría (HTML + Excel).
 .DESCRIPTION
-    HTML: estado del registro de auditoría unificada con sus hallazgos, y
+    HTML: estado del registro de auditoría unificada y
     detalle de las directivas de retención. Excel: Resumen Ejecutivo,
-    Estado, Hallazgos y Directivas de Retención.
+    Estado y Directivas de Retención.
 .PARAMETER Data
     Datos de Get-PurviewAuditData. Si se omite, se recolectan.
 .PARAMETER OutputPath
@@ -46,7 +46,6 @@ function Export-PurviewAuditReport {
         $htmlPath = Join-Path $OutputPath "Audit_Report_$ts.html"
         $xlsxPath = Join-Path $OutputPath "Audit_Report_$ts.xlsx"
         $pols     = @($Data.RetentionPolicies)
-        $findings = @($Data.Findings)
         $st       = $Data.Status
 
         Write-PavLog -Level Step -Message 'Generando informe HTML de auditoría...'

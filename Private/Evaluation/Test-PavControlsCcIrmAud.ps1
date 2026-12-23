@@ -17,6 +17,20 @@ function Test-PavCtrlCc01 {
     return New-PavCtrlResult -Status Implemented -Evidence "$($hab.Count) de $($p.Count) directivas habilitadas: $(($hab | Select-Object -First 4 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
 }
 
+function New-PavCcEmptyResult {
+    # Sin reglas: no aplica si tampoco hay directivas; en otro caso es una
+    # lectura incompleta, porque toda directiva tiene al menos una regla.
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)][object]$Data)
+    if (@($Data.Policies).Count -eq 0) {
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de cumplimiento de comunicaciones habilitadas (ver PAV-CC-01).'
+    }
+    $gap = Get-PavCollectionGap $Data 'Get-SupervisoryReviewRule'
+    if ($gap) { return New-PavGapResult -Gap $gap -Subject 'la configuración de las reglas de cumplimiento de comunicaciones' }
+    return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron reglas de cumplimiento de comunicaciones que evaluar.'
+}
+
 function Test-PavCtrlCc02 {
     # Operatividad de las directivas.
     #
@@ -28,7 +42,7 @@ function Test-PavCtrlCc02 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
 
     $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas habilitadas que evaluar.' -EvidenceLevel NotDeterminable }
+    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de cumplimiento de comunicaciones habilitadas (ver PAV-CC-01).' }
 
     $gap = Get-PavCollectionGap $Data 'Get-SupervisoryReviewRule'
     if ($gap) { return New-PavGapResult -Gap $gap -Subject "si las $($p.Count) directivas habilitadas tienen reglas asociadas" }
@@ -48,7 +62,7 @@ function Test-PavCtrlCc02 {
 function Test-PavCtrlCc03 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas habilitadas que evaluar.' }
+    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de cumplimiento de comunicaciones habilitadas (ver PAV-CC-01).' }
     # Los canales se leen de las reglas
     $gap = Get-PavCollectionGap $Data 'Get-SupervisoryReviewRule'
     if ($gap) { return New-PavGapResult -Gap $gap -Subject "qué canales supervisan las $($p.Count) directivas habilitadas" }
@@ -67,7 +81,7 @@ function Test-PavCtrlCc03 {
 function Test-PavCtrlCc04 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas habilitadas que evaluar.' }
+    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de cumplimiento de comunicaciones habilitadas (ver PAV-CC-01).' }
     $con = @($p | Where-Object { "$($_.Reviewers)" -or [int]"$(Get-PavProp $_ 'ReviewerCount' 0)" -gt 0 })
     if ($con.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($p.Count) directivas habilitadas tiene revisores asignados: los elementos marcados no llegan a triarse."
@@ -82,7 +96,7 @@ function Test-PavCtrlCc04 {
 function Test-PavCtrlCc05 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $r = @($Data.Rules)
-    if ($r.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron reglas de cumplimiento de comunicaciones.' }
+    if ($r.Count -eq 0) { return New-PavCcEmptyResult -Data $Data }
     $con = @($r | Where-Object { "$($_.ClassifiersModels)" -and "$($_.ClassifiersModels)" -ne 'N/D' })
     if ($con.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($r.Count) reglas emplea clasificadores entrenables: la detección se limita a coincidencias literales."
@@ -93,7 +107,7 @@ function Test-PavCtrlCc05 {
 function Test-PavCtrlCc06 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $r = @($Data.Rules)
-    if ($r.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron reglas que evaluar.' }
+    if ($r.Count -eq 0) { return New-PavCcEmptyResult -Data $Data }
     $bajo = @($r | Where-Object { $v = 0; [int]::TryParse("$($_.SamplingRate)", [ref]$v) | Out-Null; $v -gt 0 -and $v -lt 100 })
     $cien = @($r | Where-Object { "$($_.SamplingRate)" -eq '100' })
     if ($cien.Count -eq $r.Count) { return New-PavCtrlResult -Status Implemented -Evidence "Las $($r.Count) reglas supervisan el 100% de las comunicaciones en ámbito." }
@@ -106,7 +120,7 @@ function Test-PavCtrlCc06 {
 function Test-PavCtrlCc07 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $r = @($Data.Rules)
-    if ($r.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron reglas que evaluar.' }
+    if ($r.Count -eq 0) { return New-PavCcEmptyResult -Data $Data }
     $ocr = @($r | Where-Object { "$($_.OcrEnabled)" -in @('True', 'Sí') })
     if ($ocr.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($r.Count) reglas analiza el contenido de las imágenes: la información compartida como captura elude la supervisión."
@@ -121,8 +135,12 @@ function Test-PavCtrlCc07 {
 
 function Test-PavCtrlIrm01 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
-    $p = @($Data.Policies)
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen directivas de riesgo interno en el tenant.' }
+    # La configuración del tenant no es una directiva: Microsoft la crea sola
+    $p = @($Data.Policies | Where-Object { -not (Test-PavIrmTenantSetting $_) })
+    if ($p.Count -eq 0) {
+        $nota = if (@($Data.Policies).Count -gt 0) { ' Solo está el objeto de configuración que Microsoft crea al habilitar la función.' } else { '' }
+        return New-PavCtrlResult -Status NotImplemented -Evidence "No existen directivas de riesgo interno en el tenant.$nota"
+    }
     $hab = @($p | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
     if ($hab.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($p.Count) directivas de riesgo interno están deshabilitadas." }
     return New-PavCtrlResult -Status Implemented -Evidence "$($hab.Count) de $($p.Count) directivas habilitadas: $(($hab | Select-Object -First 4 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
@@ -130,7 +148,8 @@ function Test-PavCtrlIrm01 {
 
 function Test-PavCtrlIrm02 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
-    $h = @($Data.Health)
+    if (@($Data.Policies | Where-Object { -not (Test-PavIrmTenantSetting $_) }).Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de riesgo interno (ver PAV-IRM-01).' }
+    $h = @($Data.Health | Where-Object { -not (Test-PavIrmTenantSetting $_) })
     if ($h.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectó el estado de salud de las directivas.' }
     $mal = @($h | Where-Object { "$($_.HealthStatus)" -notin @('Healthy', 'Unknown', '') })
     $desconocida = @($h | Where-Object { "$($_.HealthStatus)" -in @('Unknown', '') })
@@ -147,8 +166,8 @@ function Test-PavCtrlIrm02 {
 
 function Test-PavCtrlIrm03 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
-    $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas de riesgo interno habilitadas.' }
+    $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') -and -not (Test-PavIrmTenantSetting $_) })
+    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de riesgo interno habilitadas (ver PAV-IRM-01).' }
     $txt = (@($p | ForEach-Object { "$($_.Scenario) $($_.PolicyCategory) $($_.Name)" }) -join ' ')
     $fuga = ($txt -match 'DataLeak|Leak|Exfiltra')
     $baja = ($txt -match 'Leaver|Departing|Termination|Theft|IntellectualProperty')
@@ -163,7 +182,7 @@ function Test-PavCtrlIrm03 {
 function Test-PavCtrlIrm04 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $ind = @($Data.Indicators) + @($Data.ExtensibleIndicators)
-    if (@($Data.Policies).Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de riesgo interno cuyos indicadores evaluar (ver PAV-IRM-01).' }
+    if (@($Data.Policies | Where-Object { -not (Test-PavIrmTenantSetting $_) }).Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de riesgo interno cuyos indicadores evaluar (ver PAV-IRM-01).' }
     if ($ind.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence 'Las directivas no declaran indicadores de actividad: sin señales no hay evaluación de comportamiento.'
     }
@@ -177,8 +196,8 @@ function Test-PavCtrlIrm04 {
 
 function Test-PavCtrlIrm05 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
-    $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas habilitadas que evaluar.' }
+    $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') -and -not (Test-PavIrmTenantSetting $_) })
+    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de riesgo interno habilitadas (ver PAV-IRM-01).' }
     $cortas = @()
     foreach ($x in $p) {
         $ins = 0; $his = 0

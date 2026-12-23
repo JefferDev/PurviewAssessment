@@ -3,9 +3,9 @@ function Export-PurviewRmReport {
 .SYNOPSIS
     Genera el informe de Records Management (HTML + Excel).
 .DESCRIPTION
-    HTML: pestañas de hallazgos de gobierno, file plan, retención por
+    HTML: pestañas de file plan, retención por
     eventos, etiquetas de registro y ámbitos adaptativos.
-    Excel: Resumen Ejecutivo, Hallazgos, File Plan, Citaciones, Tipos de
+    Excel: Resumen Ejecutivo, File Plan, Citaciones, Tipos de
     Evento, Eventos, Etiquetas de Registro y Ámbitos Adaptativos.
 .PARAMETER Data
     Datos de Get-PurviewRmData. Si se omite, se recolectan.
@@ -52,7 +52,6 @@ function Export-PurviewRmReport {
         $events   = @($Data.Events)
         $recTags  = @($Data.RecordTags)
         $scopes   = @($Data.AdaptiveScopes)
-        $findings = @($Data.Findings)
 
         Write-PavLog -Level Step -Message 'Generando informe HTML de Records Management...'
         $sections = New-PavRmSections -Data $Data
@@ -63,8 +62,7 @@ function Export-PurviewRmReport {
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Descriptores' -Value "$($props.Count)"),
                 (New-PavStat -Label 'Etiquetas de registro' -Value "$($recTags.Count)"),
-                (New-PavStat -Label 'Tipos de evento' -Value "$($evTypes.Count)"),
-                (New-PavStat -Label 'Hallazgos' -Value "$($findings.Count)")
+                (New-PavStat -Label 'Tipos de evento' -Value "$($evTypes.Count)")
             ))
         $doc | Set-Content -Path $htmlPath -Encoding UTF8
         Write-PavLog -Level Success -Message "Informe HTML: $htmlPath"
@@ -90,15 +88,12 @@ function Export-PurviewRmReport {
                 [pscustomobject]@{ Metrica = 'Etiquetas sin file plan';        Valor = @($recTags | Where-Object { -not $_.HasFilePlan }).Count }
                 [pscustomobject]@{ Metrica = 'Etiquetas con revision';         Valor = @($recTags | Where-Object HasReviewStages).Count }
                 [pscustomobject]@{ Metrica = 'Ambitos adaptativos';            Valor = $scopes.Count }
-                [pscustomobject]@{ Metrica = 'Hallazgos de gobierno';          Valor = $findings.Count }
-                [pscustomobject]@{ Metrica = 'Hallazgos severidad alta';       Valor = @($findings | Where-Object Severity -eq 'Alta').Count }
                 [pscustomobject]@{ Metrica = 'Almacenamiento de etiquetas';    Valor = $Data.TagStorage }
                 [pscustomobject]@{ Metrica = 'Cliente';                        Valor = $ClientName }
                 [pscustomobject]@{ Metrica = 'Fecha';                          Valor = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') }
             )
 
             $sheets = [ordered]@{ 'Resumen Ejecutivo' = $resumen }
-            if ($findings.Count) { $sheets['Hallazgos'] = @($findings | Select-Object Severity, Area, Finding, Detail) }
             if ($props.Count) {
                 $sheets['File Plan'] = @($props | Select-Object Type, Name, DisplayName, UnrestrictedName, Comment,
                     Priority, Workload, Mode, Disabled, ReadOnly, CreatedBy, LastModifiedBy, CreatedUtc, LastModifiedUtc, Guid)

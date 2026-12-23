@@ -442,3 +442,29 @@
 
 ### Agregado
 - `Tests/PurviewAssessment.Evidence.Tests.ps1`: distingue, control por control, la ausencia comprobada de la lectura fallida.
+
+## [1.10.12] - 2026-12-22
+### Corregido (veredictos)
+- **Fechas en equipos en español.** PAV-MIP-10, PAV-DLP-10 y PAV-DLM-09 convertían la fecha a texto y la releían con la configuración regional: el día y el mes se invertían o la fecha no se reconocía.
+- **PAV-IRM-01, 02, 04 y 05, y PAV-AI-05:** la configuración del tenant (`IRM_Tenant_Setting`), que Microsoft crea al habilitar la función, ya no cuenta como directiva.
+- **PAV-RM-03, 04, 06 y 07:** los descriptores, citaciones y tipos de evento de fábrica solo cuentan si alguna etiqueta los usa.
+- **PAV-DLP-02, 03, 04, 06 y 07** distinguen producción de simulación. Lo que solo existe en simulación es, como máximo, parcial.
+- **PAV-DLP-09** exige alerta o informe de incidente en las reglas de severidad alta.
+- **PAV-EDS-02 y 03:** que `Get-CaseHoldPolicy` exija indicar un caso ya no se informa como falta de permisos.
+- **CC y DLM:** los controles que dependen de una directiva inexistente pasan a `NotApplicable` y remiten al control que informa la ausencia.
+- **PAV-MIP-03** cita las etiquetas con cifrado. **PAV-AI-02 a 05** ya no dicen "ninguno de los 0 elementos".
+
+### Agregado: vista de reglas DLP
+- Reglas agrupadas por directiva, con una tabla comparativa y un aviso cuando todas responden igual.
+- Cada regla se lee en cuatro bloques: si se cumple, entonces, avisos al usuario, y alertas e informes. Las propiedades configuradas y el JSON quedan en "Detalle técnico".
+- El árbol muestra los operadores dentro y entre grupos. Antes se omitían, y 'SSN y tarjeta' se leía como una lista.
+- El efecto se resume en una etiqueta: 'Solo detecta', 'Detecta y avisa', 'Bloquea, avisa y alerta'. Va en condicional si la directiva está en simulación.
+- Filtros por modo y efecto. La ubicación de Copilot se lee de `Locations` (`AppLocations`).
+- Excel: hoja 'Reglas - Resumen' con los mismos textos, también en el consolidado, y JSON en su propia hoja.
+
+### Cambiado en todos los informes
+- Fechas en formato 2026-12-22.
+- Una sección vacía indica que se consultó y no hay elementos, o qué cmdlet no respondió.
+- Los filtros se conservan por pestaña y se combinan con el buscador.
+- Los Hallazgos de Records Management y Auditoría salen de los Excel y contadores de assessment; quedan solo en el informe de evaluación.
+- Ancho máximo de columna en Excel.

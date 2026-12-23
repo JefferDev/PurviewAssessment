@@ -105,16 +105,23 @@ function Get-PurviewEdsData {
             $rawH = @()
             try { $rawH += @(Invoke-PavRetry -OperationName 'Get-CaseHoldPolicy' -MaxAttempts 2 -ScriptBlock { Invoke-PavDistributionAware -CmdletName 'Get-CaseHoldPolicy' }) }
             catch {
-                Set-PavTrace $trace 'Get-CaseHoldPolicy' Failed $_.Exception.Message
+                # Según el tenant, el cmdlet exige un caso o una directiva. No es
+                # un fallo de permisos: las retenciones se leen caso por caso.
+                if ($_.Exception.Message -notmatch 'MustSpecifyCaseOrPolicy|specify a (policy|case)') {
+                    Set-PavTrace $trace 'Get-CaseHoldPolicy' Failed $_.Exception.Message
+                }
                 Write-Verbose "Listado global de retenciones no disponible: $($_.Exception.Message)"
             }
+            $sinLeer = 0
             foreach ($caso in @($cases)) {
+                $leido = $false
                 $idCaso = "$($caso.Identity)"; $nomCaso = "$($caso.Name)"
                 foreach ($ref in @($idCaso, $nomCaso) | Where-Object { $_ } | Select-Object -Unique) {
                     try {
                         $porCaso = @(Invoke-PavRetry -OperationName "Get-CaseHoldPolicy -Case '$ref'" -MaxAttempts 2 -ScriptBlock {
                             Get-CaseHoldPolicy -Case $ref -ErrorAction Stop
                         })
+                        $leido = $true
                         if ($porCaso.Count -gt 0) {
                             Write-PavLog -Level Info -Message "  > Retenciones de '$nomCaso': $($porCaso.Count)"
                             foreach ($x in $porCaso) { $x | Add-Member -NotePropertyName PavCaseName -NotePropertyValue $nomCaso -Force }
@@ -123,6 +130,10 @@ function Get-PurviewEdsData {
                         }
                     }
                     catch { Write-Verbose "Retenciones de '$ref' no disponibles: $($_.Exception.Message)" }
+                }
+                if (-not $leido) {
+                    $sinLeer++
+                    Set-PavTrace $trace 'Get-CaseHoldPolicy' Partial "retenciones no recuperadas en $sinLeer de $(@($cases).Count) caso(s)"
                 }
             }
             $vistosH = @{}

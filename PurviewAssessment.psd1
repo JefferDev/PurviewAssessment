@@ -1,6 +1,6 @@
 @{
     RootModule           = 'PurviewAssessment.psm1'
-    ModuleVersion        = '1.10.11'
+    ModuleVersion        = '1.10.12'
     GUID                 = '63080730-0a23-4ba4-86c5-d531cc38cf92'
     Author               = 'Jefferson Castiblanco'
     CompanyName          = 'Jefferson Castiblanco'
@@ -51,7 +51,7 @@
             Tags         = @('Purview', 'Compliance', 'Assessment', 'DLP', 'MIP', 'IRM', 'ReadOnly', 'Report')
             ProjectUri   = 'https://github.com/jefferdev/PurviewAssessment'
             LicenseUri   = 'https://github.com/jefferdev/PurviewAssessment/blob/main/LICENSE'
-            ReleaseNotes = 'v1.10.11: corrige veredictos falsos de la evaluacion de controles. Una carga que falla o un cmdlet no disponible queda como Requiere validacion, nunca como No implementado; un dominio sin controles verificables figura como No evaluable.'
+            ReleaseNotes = 'v1.10.12: nueva vista de reglas DLP (condiciones con sus operadores, acciones, avisos y alertas) y correccion de veredictos: fechas en equipos en espanol, configuracion del tenant de IRM, elementos de fabrica de RM y directivas DLP en simulacion.'
         }
 
         # Metadatos propios del modulo (consumidos por Assert-PavModule y el gate)

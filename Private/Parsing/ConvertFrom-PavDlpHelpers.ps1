@@ -81,6 +81,47 @@ function Resolve-PavDlpLocation {
     return 'Todos'
 }
 
+function Resolve-PavDlpAppLocation {
+<#
+.SYNOPSIS
+    Resuelve la propiedad Locations de una directiva DLP (Copilot y otras
+    aplicaciones) a texto legible; cadena vacía si no la tiene.
+.DESCRIPTION
+    Llega como JSON: [{ Workload, Location, Inclusions, Exclusions }]. La
+    ubicación es un identificador; el de Microsoft 365 Copilot está
+    documentado en New-DlpCompliancePolicy.
+#>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Position = 0)][AllowNull()][object]$Value)
+
+    $conocidas = @{ '470f2276-e011-4e9d-a6ec-20768be3a4b0' = 'Microsoft 365 Copilot' }
+    $quien = {
+        param($lista)
+        @(foreach ($i in @(ConvertFrom-PavJsonValue $lista)) {
+            if ($null -eq $i) { continue }
+            if ($i -is [string]) { $i; continue }
+            $id = "$(Get-PavProp $i 'DisplayName' (Get-PavProp $i 'Name' (Get-PavProp $i 'Identity' '')))"
+            if ($id -eq 'All') { 'todos' } elseif ($id) { $id }
+        }) -join ', '
+    }
+    $parsed = ConvertFrom-PavJsonValue $Value
+    if ($null -eq $parsed -or $parsed -is [string]) { return '' }
+    return (@(foreach ($l in @($parsed)) {
+        if ($l -is [string]) { $l = ConvertFrom-PavJsonValue $l }
+        if ($null -eq $l -or $l -is [string]) { continue }
+        $loc = "$(Get-PavProp $l 'Location' '')"
+        $nom = "$(Get-PavProp $l 'LocationDisplayName' '')"
+        if (-not $nom) { $nom = if ($conocidas.ContainsKey($loc)) { $conocidas[$loc] } elseif ($loc) { $loc } else { "$(Get-PavProp $l 'Workload' '')" } }
+        if (-not $nom) { continue }
+        $inc = & $quien (Get-PavProp $l 'Inclusions'); $exc = & $quien (Get-PavProp $l 'Exclusions')
+        $txt = $nom
+        if ($inc -and $inc -ne 'todos') { $txt += " ($inc)" }
+        if ($exc) { $txt += " (excepto $exc)" }
+        $txt
+    }) -join '; ')
+}
+
 function Resolve-PavScopedUsers {
 <#
 .SYNOPSIS
@@ -312,7 +353,13 @@ function ConvertTo-PavReadableValue {
     if ($null -eq $Value) { return '' }
     if ($Value -is [string] -or $Value -is [ValueType]) { return "$Value" }
     if ($Value -is [System.Collections.IDictionary]) {
-        return (@($Value.Keys | ForEach-Object { "$_=$($Value[$_])" }) -join '; ')
+        return (@($Value.Keys | ForEach-Object {
+            $v = $Value[$_]
+            # Los grupos de dominios llegan anidados: sin recursión se verían
+            # como 'System.Collections.Hashtable'.
+            if ($v -is [System.Collections.IDictionary] -or ($v -is [System.Collections.IEnumerable] -and $v -isnot [string])) { "$_=[$(ConvertTo-PavReadableValue $v)]" }
+            else { "$_=$v" }
+        }) -join '; ')
     }
     if ($Value -is [System.Collections.IEnumerable]) {
         return (@(@($Value) | ForEach-Object { ConvertTo-PavReadableValue $_ } | Where-Object { $_ }) -join ' | ')

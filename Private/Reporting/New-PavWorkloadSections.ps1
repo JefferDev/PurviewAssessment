@@ -69,7 +69,7 @@ function New-PavLabelSections {
 
         $encCount = @($labels | Where-Object HasEncryption).Count
         $sections = @(
-            (New-PavHtmlSection -Id 'mip-labels' -Title "$($TitlePrefix)Etiquetas MIP" `
+            (New-PavHtmlSection -Source $Data -Id 'mip-labels' -Title "$($TitlePrefix)Etiquetas MIP" `
                 -Description 'Etiquetas de sensibilidad de Microsoft Information Protection.' `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Etiquetas' -Value "$($labels.Count)"),
@@ -77,7 +77,7 @@ function New-PavLabelSections {
                     (New-PavStat -Label 'Con marcas visuales' -Value "$(@($labels | Where-Object HasContentMarking).Count)"),
                     (New-PavStat -Label 'Grupos' -Value "$(@($labels | Where-Object IsParent).Count)")
                 )) -ContentHtml ($labelCards -join "`n")),
-            (New-PavHtmlSection -Id 'mip-policies' -Title "$($TitlePrefix)Directivas - Etiquetas MIP" `
+            (New-PavHtmlSection -Source $Data -Id 'mip-policies' -Title "$($TitlePrefix)Directivas - Etiquetas MIP" `
                 -Description 'Directivas de publicación de etiquetas.' `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Directivas' -Value "$($policies.Count)"),
@@ -132,7 +132,7 @@ function New-PavLabelSections {
             }
 
             $simCount = @($autoPols | Where-Object { $_.ModeFriendly -match 'Simulaci' }).Count
-            $sections += (New-PavHtmlSection -Id 'mip-autolabel' -Title "$($TitlePrefix)Etiquetado automático" `
+            $sections += (New-PavHtmlSection -Source $Data -Id 'mip-autolabel' -Title "$($TitlePrefix)Etiquetado automático" `
                 -Description 'Directivas de etiquetado automático (auto-labeling) del lado del servicio.' `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Directivas' -Value "$($autoPols.Count)"),
@@ -142,7 +142,7 @@ function New-PavLabelSections {
                 )) -ContentHtml ($autoCards -join "`n"))
 
             if ($autoRules.Count -gt 0) {
-                $sections += (New-PavHtmlSection -Id 'mip-autolabel-rules' -Title "$($TitlePrefix)Reglas - Etiquetado automático" `
+                $sections += (New-PavHtmlSection -Source $Data -Id 'mip-autolabel-rules' -Title "$($TitlePrefix)Reglas - Etiquetado automático" `
                     -Description 'Condiciones de detección: SITs, ámbito de acceso y árbol de AdvancedRule.' `
                     -StatsHtml (New-PavStatGroup -Stats (
                         (New-PavStat -Label 'Reglas' -Value "$($autoRules.Count)"),
@@ -191,13 +191,14 @@ function New-PavDlpSections {
             $polRules  = @($rules | Where-Object PolicyName -eq $p.Name)
             $ruleCount = $polRules.Count
             $conBloqueo = @($polRules | Where-Object { "$(Get-PavProp $_ 'HasBlockingAction' '')" -eq 'Sí' -or "$($_.BlockAccess)" -eq 'Sí' })
-            if ($conBloqueo.Count -gt 0) { $badges += New-PavBadge -Text "Bloquea ($($conBloqueo.Count)/$ruleCount)" -Type Err }
-            elseif ($ruleCount -gt 0) { $badges += New-PavBadge -Text 'Solo detecta' -Type Warn }
+            if ($conBloqueo.Count -gt 0) { $badges += New-PavBadge -Text "$(if ("$($p.Mode)" -match 'Test|Audit') { 'Bloquearía' } else { 'Bloquea' }) ($($conBloqueo.Count) de $ruleCount)" -Type Err }
+            elseif ($ruleCount -gt 0) { $badges += New-PavBadge -Text 'Sin bloqueo' -Type Neutral }
             $locs = [ordered]@{}
             foreach ($prop in $p.PSObject.Properties) {
                 if ($prop.Name -match 'Location') { $locs[$prop.Name] = $prop.Value }
             }
             $body = (New-PavPropList -Properties ([ordered]@{
+                'Dónde se aplica' = Get-PavDlpPolicyScope $p
                 'GUID' = $p.Guid; 'Tipo' = $p.Type; 'Prioridad' = $p.Priority
                 'Comentario' = $p.Comment; 'Workload' = $p.Workload
                 'Reglas asociadas' = $ruleCount
@@ -207,47 +208,46 @@ function New-PavDlpSections {
             New-PavHtmlCard -Title $p.Name -Subtitle "$ruleCount regla(s)" -BadgesHtml $badges -BodyHtml $body
         }
 
-        $ruleCards = foreach ($r in $rules) {
-            $badges = ''
-            if ($r.Disabled -eq 'Sí') { $badges += New-PavBadge -Text 'Deshabilitada' -Type Neutral }
-            if ($r.IsAdvancedRule -eq 'Sí') { $badges += New-PavBadge -Text 'AdvancedRule' -Type Special }
-            if ("$(Get-PavProp $r 'HasBlockingAction' '')" -eq 'Sí' -or $r.BlockAccess -eq 'Sí') {
-                $resumen = "$(Get-PavProp $r 'BlockingSummary' '')"
-                $corto = if ($resumen.Length -gt 58) { $resumen.Substring(0, 58) + '…' } else { $resumen }
-                $badges += New-PavBadge -Text $(if ($corto) { "Bloquea: $corto" } else { 'Bloquea' }) -Type Err
-            }
-            if ($r.NotifyUser)   { $badges += New-PavBadge -Text 'Notifica' -Type Info }
-            if ($r.GenerateAlert) { $badges += New-PavBadge -Text 'Alerta' -Type Warn }
-
-            # Propiedades no vacías (excluye árbol/HTML, se muestran aparte)
-            $props = [ordered]@{}
-            foreach ($prop in $r.PSObject.Properties) {
-                if ($prop.Name -in @('ConditionsHtml', 'ConditionsTree', 'PSTypeName')) { continue }
-                if ($null -ne $prop.Value -and "$($prop.Value)" -ne '') { $props[$prop.Name] = $prop.Value }
-            }
-            $body = New-PavPropList -Properties $props
-            if ($r.ConditionsHtml) {
-                $body += "<h4>Árbol de condiciones (AdvancedRule)</h4><div class='pav-adv-tree'>$($r.ConditionsHtml)</div>"
-            }
-            New-PavHtmlCard -Title $r.RuleName -Subtitle "Directiva: $($r.PolicyName)" -BadgesHtml $badges -BodyHtml $body
+        # Una tarjeta por directiva, con sus reglas comparadas
+        $modos = @{}
+        foreach ($p in $policies) { $modos["$($p.Name)"] = $p }
+        # En el orden de las directivas; Group-Object las daría alfabéticas
+        $orden = @($policies | ForEach-Object { "$($_.Name)" })
+        $grupos = @($rules | Group-Object PolicyName | Sort-Object { $ix = [array]::IndexOf($orden, "$($_.Name)"); if ($ix -lt 0) { [int]::MaxValue } else { $ix } })
+        $ruleCards = foreach ($g in $grupos) {
+            New-PavDlpPolicyRulesHtml -PolicyName $(if ($g.Name) { $g.Name } else { '(directiva no informada)' }) -Policy $modos["$($g.Name)"] -Rule @($g.Group)
         }
+        $res = @($rules | ForEach-Object { Get-PavDlpRuleSummary -Rule $_ -Mode "$(Get-PavProp $modos["$($_.PolicyName)"] 'Mode' '')" })
+        $nReg = $rules.Count
+        $filtros = @'
+<div class="pav-filters"><span class="pav-filters-label">Modo:</span>
+<button class="pav-chip" onclick="pavFilterBy(this,'modo','prod')">En producción</button>
+<button class="pav-chip" onclick="pavFilterBy(this,'modo','sim')">En simulación</button>
+</div>
+<div class="pav-filters"><span class="pav-filters-label">Efecto:</span>
+<button class="pav-chip" onclick="pavFilterBy(this,'efecto','bloquea')">Con bloqueo</button>
+<button class="pav-chip" onclick="pavFilterBy(this,'efecto','avisa')">Avisa o alerta</button>
+<button class="pav-chip" onclick="pavFilterBy(this,'efecto','detecta')">Solo detecta</button>
+</div>
+'@
 
-        $advCount = @($rules | Where-Object IsAdvancedRule -eq 'Sí').Count
         $sections = @(
-            (New-PavHtmlSection -Id 'dlp-policies' -Title "$($TitlePrefix)Directivas" `
+            (New-PavHtmlSection -Source $Data -Id 'dlp-policies' -Title "$($TitlePrefix)Directivas" `
                 -Description 'Directivas de prevención de pérdida de datos y sus ubicaciones.' `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Directivas' -Value "$($policies.Count)"),
                     (New-PavStat -Label 'Habilitadas' -Value "$(@($policies | Where-Object Enabled).Count)"),
                     (New-PavStat -Label 'En Enforce' -Value "$(@($policies | Where-Object Mode -eq 'Enable').Count)")
                 )) -ContentHtml ($policyCards -join "`n")),
-            (New-PavHtmlSection -Id 'dlp-rules' -Title "$($TitlePrefix)Reglas" `
-                -Description 'Reglas con condiciones, excepciones, acciones y árbol de AdvancedRule.' `
+            (New-PavHtmlSection -Source $Data -Id 'dlp-rules' -Title "$($TitlePrefix)Reglas" `
+                -Description 'Qué detecta cada regla, qué hace y a quién avisa, agrupadas por directiva.' `
                 -StatsHtml (New-PavStatGroup -Stats (
-                    (New-PavStat -Label 'Reglas' -Value "$($rules.Count)"),
-                    (New-PavStat -Label 'AdvancedRule' -Value "$advCount"),
-                    (New-PavStat -Label 'Con bloqueo' -Value "$(@($rules | Where-Object BlockAccess -eq 'Sí').Count)")
-                )) -ContentHtml ($ruleCards -join "`n"))
+                    (New-PavStat -Label 'Reglas' -Value "$nReg"),
+                    (New-PavStat -Label 'En producción' -Value "$(@($res | Where-Object { -not $_.Simulated }).Count)"),
+                    (New-PavStat -Label 'Bloquean' -Value "$(@($res | Where-Object { $_.Blocks -and -not $_.Simulated }).Count)"),
+                    (New-PavStat -Label 'Avisan al usuario' -Value "$(@($res | Where-Object { $_.Notifies -and -not $_.Silent }).Count)"),
+                    (New-PavStat -Label 'Alertan a administradores' -Value "$(@($res | Where-Object { $_.Alerts -and -not $_.Simulated }).Count)")
+                )) -ContentHtml $(if ($nReg) { $filtros + ($ruleCards -join "`n") } else { '' }))
         )
 
     return @($sections)
@@ -285,6 +285,7 @@ function New-PavIrmSections {
 
         $cards = foreach ($p in $policies) {
             $badges = (New-PavBadge -Bool $p.Enabled) + (& $healthBadge $p.HealthStatus)
+            if (Test-PavIrmTenantSetting $p) { $badges = New-PavBadge -Text 'Configuración del tenant, no es una directiva' -Type Neutral }
             if ($p.HasDlpPolicy) { $badges += New-PavBadge -Text 'DLP vinculada' -Type Info }
             if ("$($p.IsCustom)" -eq 'True') { $badges += New-PavBadge -Text 'Personalizada' -Type Special }
 
@@ -306,11 +307,12 @@ function New-PavIrmSections {
         }
 
         $unhealthy = @($Data.Health | Where-Object HealthStatus -notin @('Healthy', 'Unknown')).Count
-        $sections = @(New-PavHtmlSection -Id 'irm' -Title "$($TitlePrefix)Insider Risk Management" `
+        $reales = @($policies | Where-Object { -not (Test-PavIrmTenantSetting $_) })
+        $sections = @(New-PavHtmlSection -Source $Data -Id 'irm' -Title "$($TitlePrefix)Insider Risk Management" `
             -Description 'Directivas de riesgo interno, trigger insights, indicadores y estado de salud.' `
             -StatsHtml (New-PavStatGroup -Stats (
-                (New-PavStat -Label 'Directivas' -Value "$($policies.Count)"),
-                (New-PavStat -Label 'Habilitadas' -Value "$(@($policies | Where-Object { "$($_.Enabled)" -eq 'True' }).Count)"),
+                (New-PavStat -Label 'Directivas' -Value "$($reales.Count)"),
+                (New-PavStat -Label 'Habilitadas' -Value "$(@($reales | Where-Object { "$($_.Enabled)" -eq 'True' }).Count)"),
                 (New-PavStat -Label 'Con issues de salud' -Value "$unhealthy"),
                 (New-PavStat -Label 'Indicadores' -Value "$(@($Data.Indicators).Count)")
             )) -ContentHtml ($cards -join "`n"))
@@ -389,14 +391,14 @@ function New-PavCcSections {
         }
 
         $sections = @(
-            (New-PavHtmlSection -Id 'cc-policies' -Title "$($TitlePrefix)Directivas" `
+            (New-PavHtmlSection -Source $Data -Id 'cc-policies' -Title "$($TitlePrefix)Directivas" `
                 -Description 'Directivas de Communication Compliance, revisores y estado.' `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Directivas' -Value "$($policies.Count)"),
                     (New-PavStat -Label 'Activas' -Value "$(@($policies | Where-Object PolicyStatus -eq 'Active').Count)"),
                     (New-PavStat -Label 'Con fallo aprovisionamiento' -Value "$(@($policies | Where-Object ProvisionStatus -eq 'Failed').Count)")
                 )) -ContentHtml ($policyCards -join "`n")),
-            (New-PavHtmlSection -Id 'cc-rules' -Title "$($TitlePrefix)Reglas" `
+            (New-PavHtmlSection -Source $Data -Id 'cc-rules' -Title "$($TitlePrefix)Reglas" `
                 -Description 'Reglas: dirección, muestreo, OCR, clasificadores y orígenes de contenido.' `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Reglas' -Value "$($rules.Count)"),
@@ -465,17 +467,17 @@ function New-PavDlmSections {
         }
 
         $sections = @(
-            (New-PavHtmlSection -Id 'dlm-policies' -Title "$($TitlePrefix)Directivas" `
+            (New-PavHtmlSection -Source $Data -Id 'dlm-policies' -Title "$($TitlePrefix)Directivas" `
                 -Description $("Directivas del ámbito de ciclo de vida de los datos." + $(if (@(Get-PavProp $Data 'RecordsScopePolicies' @()).Count -gt 0) { " Se excluyen $(@(Get-PavProp $Data 'RecordsScopePolicies' @()).Count) directiva(s) que publican etiquetas de gestión de registros." } else { '' })) `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Directivas' -Value "$($policies.Count)"),
                     (New-PavStat -Label 'Adaptativas' -Value "$(@($policies | Where-Object { "$($_.IsAdaptivePolicy)" -eq 'True' }).Count)")
                 )) -ContentHtml ($policyCards -join "`n")),
-            (New-PavHtmlSection -Id 'dlm-rules' -Title "$($TitlePrefix)Reglas" `
+            (New-PavHtmlSection -Source $Data -Id 'dlm-rules' -Title "$($TitlePrefix)Reglas" `
                 -Description 'Reglas de retención: acción, duración y auto-aplicación.' `
                 -StatsHtml (New-PavStatGroup -Stats ((New-PavStat -Label 'Reglas' -Value "$($rules.Count)"))) `
                 -ContentHtml ($ruleCards -join "`n")),
-            (New-PavHtmlSection -Id 'dlm-tags' -Title "$($TitlePrefix)Etiquetas de retención" `
+            (New-PavHtmlSection -Source $Data -Id 'dlm-tags' -Title "$($TitlePrefix)Etiquetas de retención" `
                 -Description $("Etiquetas de retención por tiempo." + $(if (@(Get-PavProp $Data 'RecordsScopeTags' @()).Count -gt 0) { " Se excluyen $(@(Get-PavProp $Data 'RecordsScopeTags' @()).Count) etiqueta(s) del ámbito de gestión de registros." } else { '' })) `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Etiquetas' -Value "$($tags.Count)"),
@@ -554,7 +556,7 @@ function New-PavSitSections {
                 elseif ($packs.Count -eq 1) { "RulePackage: $($packs[0].Name) — $($packs[0].Publisher)" }
                 else { 'Sin RulePackages de SITs personalizados.' }
 
-        $sections = @(New-PavHtmlSection -Id 'sits' -Title "$($TitlePrefix)SITs personalizados" `
+        $sections = @(New-PavHtmlSection -Source $Data -Id 'sits' -Title "$($TitlePrefix)SITs personalizados" `
             -Description $desc `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'SITs' -Value "$($entities.Count)"),
@@ -579,7 +581,7 @@ function New-PavSitSections {
                             'Confianza recomendada' = $_.RecommendedConfidence; 'Patrones' = @($_.Patterns).Count } }))
                 New-PavHtmlCard -Title $pk.Name -Subtitle $pk.Publisher -BadgesHtml $b -BodyHtml $bodyP
             }
-            $sections = @((New-PavHtmlSection -Id 'sit-packs' -Title "$($TitlePrefix)RulePackages" `
+            $sections = @((New-PavHtmlSection -Source $Data -Id 'sit-packs' -Title "$($TitlePrefix)RulePackages" `
                 -Description 'Paquetes de reglas de SITs presentes en el tenant y su contenido.' `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'RulePackages' -Value "$($packs.Count)"),
@@ -611,7 +613,6 @@ function New-PavRmSections {
     $events   = @($Data.Events)
     $recTags  = @($Data.RecordTags)
     $scopes   = @($Data.AdaptiveScopes)
-    $findings = @($Data.Findings)
     $sections = @()
 
     # Nota: los hallazgos de gobierno se presentan en el informe de evaluación
@@ -630,7 +631,7 @@ function New-PavRmSections {
             New-PavHtmlCard -Title $grp.Name -BadgesHtml $badges `
                 -BodyHtml (New-PavHtmlTable -Data @($grp.Group) -Property $cols)
         }
-        $sections += (New-PavHtmlSection -Id 'rm-fileplan' -Title "$($TitlePrefix)File plan" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'rm-fileplan' -Title "$($TitlePrefix)File plan" `
             -Description 'Catálogo de descriptores: departamento, categoría, subcategoría, autoridad, citación y ID de referencia.' `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Descriptores' -Value "$($props.Count)"),
@@ -652,7 +653,7 @@ function New-PavRmSections {
             if ($inst.Count) { $body += '<h4>Eventos registrados</h4>' + (New-PavHtmlTable -Data $inst -Property Name, EventDateTime, SharePointAssetIdQuery, Status) }
             New-PavHtmlCard -Title $e.Name -Subtitle $e.Comment -BadgesHtml $badges -BodyHtml $body
         }
-        $sections += (New-PavHtmlSection -Id 'rm-events' -Title "$($TitlePrefix)Retención por eventos" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'rm-events' -Title "$($TitlePrefix)Retención por eventos" `
             -Description 'Tipos de evento que disparan el cómputo de retención y sus etiquetas asociadas.' `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Tipos de evento' -Value "$($evTypes.Count)"),
@@ -674,7 +675,7 @@ function New-PavRmSections {
             foreach ($prop in $t.PSObject.Properties) { if ($prop.Name -ne 'PSTypeName') { $p[$prop.Name] = $prop.Value } }
             New-PavHtmlCard -Title $t.Name -Subtitle $t.RetentionAction -BadgesHtml $badges -BodyHtml (New-PavPropList -Properties $p)
         }
-        $sections += (New-PavHtmlSection -Id 'rm-labels' -Title "$($TitlePrefix)Etiquetas de retención" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'rm-labels' -Title "$($TitlePrefix)Etiquetas de retención" `
             -Description $("Etiquetas del ámbito de gestión de registros: incorporadas al plan de archivos, con revisión de disposición, declaradas como registro o con retención basada en evento." + $(if (@(Get-PavProp $Data 'LifecycleLabels' @()).Count -gt 0) { " Otras $(@(Get-PavProp $Data 'LifecycleLabels' @()).Count) etiqueta(s) conservan por tiempo y corresponden al ciclo de vida de los datos (DLM)." } else { '' })) `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Etiquetas' -Value "$($retLabels.Count)"),
@@ -703,7 +704,7 @@ function New-PavRmSections {
             foreach ($prop in $pp.PSObject.Properties) { if ($prop.Name -ne 'PSTypeName') { $p[$prop.Name] = $prop.Value } }
             New-PavHtmlCard -Title $pp.Name -Subtitle $pp.PolicyType -BadgesHtml $badges -BodyHtml (New-PavPropList -Properties $p)
         }
-        $sections += (New-PavHtmlSection -Id 'rm-publish' -Title "$($TitlePrefix)Directivas de publicación" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'rm-publish' -Title "$($TitlePrefix)Directivas de publicación" `
             -Description $(if ($conRegistros.Count -gt 0) { "Directivas que publican etiquetas del ámbito de gestión de registros. Otras $($todasPub.Count - $conRegistros.Count) directiva(s) de retención corresponden al ciclo de vida de los datos." } else { 'Directivas de retención del tenant y ubicaciones que alcanzan. No fue posible determinar cuáles publican etiquetas del ámbito de registros, por lo que se listan todas.' }) `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Directivas' -Value "$($pubPols.Count)"),
@@ -724,7 +725,7 @@ function New-PavRmSections {
             foreach ($prop in $t.PSObject.Properties) { if ($prop.Name -ne 'PSTypeName') { $p[$prop.Name] = $prop.Value } }
             New-PavHtmlCard -Title $t.Name -Subtitle $t.RetentionAction -BadgesHtml $badges -BodyHtml (New-PavPropList -Properties $p)
         }
-        $sections += (New-PavHtmlSection -Id 'rm-records' -Title "$($TitlePrefix)Etiquetas de registro" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'rm-records' -Title "$($TitlePrefix)Etiquetas de registro" `
             -Description 'Etiquetas que declaran contenido como registro, con su file plan y disposición.' `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Etiquetas' -Value "$($recTags.Count)"),
@@ -742,14 +743,14 @@ function New-PavRmSections {
             New-PavHtmlCard -Title $s.Name -Subtitle $s.LocationType `
                 -BadgesHtml (New-PavBadge -Text $s.LocationType -Type Info) -BodyHtml (New-PavPropList -Properties $p)
         }
-        $sections += (New-PavHtmlSection -Id 'rm-scopes' -Title "$($TitlePrefix)Ámbitos adaptativos" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'rm-scopes' -Title "$($TitlePrefix)Ámbitos adaptativos" `
             -Description 'Consultas dinámicas que definen el alcance de las directivas de retención.' `
             -StatsHtml (New-PavStatGroup -Stats ((New-PavStat -Label 'Ámbitos' -Value "$($scopes.Count)"))) `
             -ContentHtml ($scopeCards -join "`n"))
     }
 
     if ($sections.Count -eq 0) {
-        $sections = @(New-PavHtmlSection -Id 'rm-empty' -Title "$($TitlePrefix)Records Management" `
+        $sections = @(New-PavHtmlSection -Source $Data -Id 'rm-empty' -Title "$($TitlePrefix)Records Management" `
             -Description 'No se recolectó configuración de Records Management en este tenant.' -ContentHtml $null)
     }
     return @($sections)
@@ -772,10 +773,9 @@ function New-PavAuditSections {
     )
     $pols     = @($Data.RetentionPolicies)
     $st       = $Data.Status
-    $findings = @($Data.Findings)
     $sections = @()
 
-    # ── Estado y hallazgos ──
+    # ── Estado ──
     $stBadges = ''
     switch ("$($st.UnifiedAuditLogIngestion)") {
         'Habilitada'      { $stBadges += New-PavBadge -Text 'Auditoría unificada habilitada' -Type Ok }
@@ -802,7 +802,7 @@ function New-PavAuditSections {
     # Nota: los hallazgos de gobierno se presentan en el informe de evaluación
     # de controles. Este informe documenta la configuración existente.
 
-    $sections += (New-PavHtmlSection -Id 'audit-status' -Title "$($TitlePrefix)Estado del registro" `
+    $sections += (New-PavHtmlSection -Source $Data -Id 'audit-status' -Title "$($TitlePrefix)Estado del registro" `
         -Description 'Estado del registro de auditoría unificada y de la auditoría de buzones.' `
         -StatsHtml (New-PavStatGroup -Stats (
             (New-PavStat -Label 'Directivas de retención' -Value "$($pols.Count)"),
@@ -823,7 +823,7 @@ function New-PavAuditSections {
             foreach ($prop in $p.PSObject.Properties) { if ($prop.Name -ne 'PSTypeName') { $props[$prop.Name] = $prop.Value } }
             New-PavHtmlCard -Title $p.Name -Subtitle $p.Description -BadgesHtml $badges -BodyHtml (New-PavPropList -Properties $props)
         }
-        $sections += (New-PavHtmlSection -Id 'audit-retention' -Title "$($TitlePrefix)Retención de auditoría" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'audit-retention' -Title "$($TitlePrefix)Retención de auditoría" `
             -Description 'Directivas que definen cuánto se conservan los registros según tipo, operación o usuario.' `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Directivas' -Value "$($pols.Count)"),
@@ -869,7 +869,7 @@ function New-PavEdsSections {
             if ($hs.Count) { $body += '<h4>Retenciones legales</h4>' + (New-PavHtmlTable -Data $hs -Property Name, Enabled, Exchange, SharePoint, OneDrive, DistributionStatus) }
             New-PavHtmlCard -Title $c.Name -Subtitle $c.Description -BadgesHtml $b -BodyHtml $body
         }
-        $sections += (New-PavHtmlSection -Id 'eds-cases' -Title "$($TitlePrefix)Casos" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'eds-cases' -Title "$($TitlePrefix)Casos" `
             -Description 'Casos de descubrimiento electrónico y sus retenciones legales.' `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Casos' -Value "$($cases.Count)"),
@@ -886,7 +886,7 @@ function New-PavEdsSections {
             foreach ($pr in $h.PSObject.Properties) { if ($pr.Name -ne 'PSTypeName') { $p[$pr.Name] = $pr.Value } }
             New-PavHtmlCard -Title $h.Name -Subtitle "Caso: $($h.CaseName)" -BadgesHtml $b -BodyHtml (New-PavPropList -Properties $p)
         }
-        $sections += (New-PavHtmlSection -Id 'eds-holds' -Title "$($TitlePrefix)Retenciones legales" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'eds-holds' -Title "$($TitlePrefix)Retenciones legales" `
             -Description 'Directivas de retención de caso y ubicaciones preservadas.' `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Retenciones' -Value "$($holds.Count)"),
@@ -895,14 +895,14 @@ function New-PavEdsSections {
     }
 
     if ($srch.Count -gt 0) {
-        $sections += (New-PavHtmlSection -Id 'eds-searches' -Title "$($TitlePrefix)Búsquedas" `
+        $sections += (New-PavHtmlSection -Source $Data -Id 'eds-searches' -Title "$($TitlePrefix)Búsquedas" `
             -Description 'Búsquedas de cumplimiento registradas.' `
             -StatsHtml (New-PavStatGroup -Stats ((New-PavStat -Label 'Búsquedas' -Value "$($srch.Count)"))) `
             -ContentHtml (New-PavHtmlTable -Data $srch -Property Name, Status, CaseName, ContentMatchQuery, CreatedBy))
     }
 
     if ($sections.Count -eq 0) {
-        $sections = @(New-PavHtmlSection -Id 'eds-empty' -Title "$($TitlePrefix)eDiscovery" `
+        $sections = @(New-PavHtmlSection -Source $Data -Id 'eds-empty' -Title "$($TitlePrefix)eDiscovery" `
             -Description 'No se encontraron casos, retenciones legales ni búsquedas en el tenant.' -ContentHtml $null)
     }
     return @($sections)

@@ -1,5 +1,25 @@
 # Evaluadores del dominio de ciclo de vida de los datos.
 
+function New-PavDlmEmptyResult {
+    # Comprobado que no hay nada que evaluar, el control no aplica: la ausencia
+    # ya se informa en PAV-DLM-01 (directivas) o PAV-DLM-03 (etiquetas).
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)][object]$Data, [switch]$Labels)
+    if ($Labels) {
+        if (@(Get-PavProp $Data 'RecordsScopeTags' @()).Count -gt 0) {
+            return New-PavCtrlResult -Status NotApplicable -Evidence 'Las etiquetas de retención del tenant pertenecen a gestión de registros y se evalúan en ese dominio.'
+        }
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de retención que evaluar (ver PAV-DLM-03).'
+    }
+    if (@(@(Get-PavProp $Data 'RecordsScopePolicies' @()) | Where-Object { "$_" }).Count -gt 0) {
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'Las directivas de retención del tenant pertenecen a gestión de registros y se evalúan en ese dominio.'
+    }
+    $gap = Get-PavCollectionGap $Data 'Get-AppRetentionCompliancePolicy'
+    if ($gap) { return New-PavGapResult -Gap $gap -Subject 'la configuración de las directivas de retención' }
+    return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de retención habilitadas que evaluar (ver PAV-DLM-01).'
+}
+
 function Test-PavCtrlDlm01 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
@@ -35,7 +55,7 @@ function Test-PavCtrlDlm02 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $locs = @($Data.PolicyLocations | Where-Object { "$($_.Coverage)" -ne 'No configurado' })
-    if (@($Data.Policies).Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas de retención que evaluar.' }
+    if (@($Data.Policies).Count -eq 0) { return New-PavDlmEmptyResult -Data $Data }
     # Superficies evaluadas. Los canales privados de Teams NO se evalúan por
     # separado: desde su consolidación quedan cubiertos por la directiva de
     # mensajes de canal, y comprobarlos aparte produciría un falso negativo.
@@ -88,7 +108,7 @@ function Test-PavCtrlDlm04 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $t = @($Data.Tags); $r = @($Data.Rules)
-    if ($t.Count -eq 0 -and $r.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron etiquetas ni reglas de retención.' }
+    if ($t.Count -eq 0 -and $r.Count -eq 0) { return New-PavDlmEmptyResult -Data $Data -Labels }
     $elimT = @($t | Where-Object { "$($_.RetentionAction)" -match 'elimin' })
     $elimR = @($r | Where-Object { "$($_.RetentionAction)" -match 'elimin' })
     $total = $elimT.Count + $elimR.Count
@@ -103,7 +123,7 @@ function Test-PavCtrlDlm05 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas de retención habilitadas que evaluar.' }
+    if ($p.Count -eq 0) { return New-PavDlmEmptyResult -Data $Data }
     $sim = @($p | Where-Object { "$($_.Mode)" -match 'Simulaci' })
     if ($sim.Count -eq $p.Count) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($p.Count) directivas habilitadas operan en simulación: no conservan ni eliminan contenido."
@@ -118,7 +138,7 @@ function Test-PavCtrlDlm06 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies)
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas de retención que evaluar.' }
+    if ($p.Count -eq 0) { return New-PavDlmEmptyResult -Data $Data }
     $ad = @($p | Where-Object { "$($_.IsAdaptivePolicy)" -in @('True', 'Sí') })
     if ($ad.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($p.Count) directivas usa ámbito adaptativo: el alcance debe mantenerse manualmente conforme cambia la organización."
@@ -133,7 +153,7 @@ function Test-PavCtrlDlm07 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas de retención habilitadas que evaluar.' }
+    if ($p.Count -eq 0) { return New-PavDlmEmptyResult -Data $Data }
     $lock = @($p | Where-Object { "$($_.RestrictiveRetention)" -in @('True', 'Sí') })
     if ($lock.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($p.Count) directivas habilitadas tiene bloqueo de preservación: pueden modificarse o eliminarse por un administrador."
@@ -145,7 +165,7 @@ function Test-PavCtrlDlm08 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $t = @($Data.Tags)
-    if ($t.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay etiquetas de retención que evaluar.' }
+    if ($t.Count -eq 0) { return New-PavDlmEmptyResult -Data $Data -Labels }
     $porTipo = @($t | Group-Object RetentionType)
     $soloCreacion = @($t | Where-Object { "$($_.RetentionType)" -match 'creación|creacion' })
     $detalle = ($porTipo | ForEach-Object { "$($_.Name): $($_.Count)" }) -join '; '
@@ -159,12 +179,12 @@ function Test-PavCtrlDlm09 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies)
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas de retención que evaluar.' }
+    if ($p.Count -eq 0) { return New-PavDlmEmptyResult -Data $Data }
     $umbral = if ($Options.ContainsKey('StaleDays')) { [int]$Options.StaleDays } else { 365 }
     $hoy = Get-Date; $viejas = @(); $sinFecha = 0
     foreach ($x in $p) {
-        [datetime]$f = [datetime]::MinValue
-        if (-not [datetime]::TryParse("$($x.LastModifiedUtc)", [ref]$f)) { $sinFecha++; continue }
+        $f = ConvertTo-PavDate $x.LastModifiedUtc
+        if ($null -eq $f) { $sinFecha++; continue }
         $d = [int]($hoy - $f).TotalDays
         if ($d -gt $umbral) { $viejas += [pscustomobject]@{ Name = $x.Name; Days = $d } }
     }

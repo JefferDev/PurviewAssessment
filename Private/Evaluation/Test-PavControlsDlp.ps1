@@ -98,6 +98,16 @@ function Get-PavDlpRuleSits {
     return $s
 }
 
+function Test-PavDlpSimulated {
+    # Directiva en simulación o auditoría. Si no se encuentra, se asume en
+    # producción para no rebajar un control por falta de datos.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][object]$Data, [Parameter()][AllowEmptyString()][string]$PolicyName)
+    $p = @(@(Get-PavProp $Data 'Policies' @()) | Where-Object { "$(Get-PavProp $_ 'Name' '')" -eq $PolicyName }) | Select-Object -First 1
+    return ("$(Get-PavProp $p 'Mode' '')" -match 'Test|Audit')
+}
+
 function Test-PavCtrlDlp01 {
     # SIT personalizados en uso dentro de las reglas.
     [CmdletBinding()]
@@ -169,7 +179,15 @@ function Test-PavCtrlDlpCategoria {
         if ($activas.Count -eq 0) {
             return New-PavCtrlResult -Status PartiallyImplemented -Evidence "Se detectaron $($match.Count) regla(s) para datos de tipo $Categoria, pero todas están deshabilitadas: $ejemplos."
         }
-        return New-PavCtrlResult -Status Implemented -Evidence "$($activas.Count) regla(s) activa(s) cubren datos de tipo ${Categoria}: $ejemplos."
+        # Una directiva en simulación detecta pero no protege
+        $prod = @($activas | Where-Object { -not (Test-PavDlpSimulated -Data $Data -PolicyName $_.PolicyName) })
+        $sim  = $activas.Count - $prod.Count
+        if ($prod.Count -eq 0) {
+            return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$sim regla(s) cubren datos de tipo $Categoria, pero todas pertenecen a directivas en simulación: $ejemplos."
+        }
+        $ejemplos = ($prod | Select-Object -First 4 | ForEach-Object { "'$($_.PolicyName)' → '$($_.RuleName)'" }) -join '; '
+        $nota = if ($sim -gt 0) { " Otras $sim están en simulación." } else { '' }
+        return New-PavCtrlResult -Status Implemented -Evidence "$($prod.Count) regla(s) en producción cubren datos de tipo ${Categoria}: $ejemplos.$nota"
     }
     if ($porNombre.Count -gt 0) {
         return New-PavCtrlResult -Status RequiresValidation -Evidence "$($porNombre.Count) regla(s) sugieren por su nombre datos de tipo $Categoria, pero sus tipos de información sensible no permiten confirmarlo: $(($porNombre | Select-Object -First 4 | ForEach-Object { "'$($_.PolicyName)' → '$($_.RuleName)'" }) -join '; '). Debe revisarse qué detectan, o ampliarse el diccionario con -CategoryTerms."
@@ -246,10 +264,20 @@ function Test-PavCtrlDlp06 {
         'Teams'      = 'TeamsLocation'
         'Endpoint'   = 'EndpointDlpLocation'
     }
-    $cubiertas = @(); $sin = @()
+    $cubiertas = @(); $sin = @(); $soloSim = @()
     foreach ($c in $cargas.GetEnumerator()) {
         $conCarga = @($pols | Where-Object { $v = "$(Get-PavProp $_ $c.Value '')"; $v -and $v -ne 'No' })
-        if ($conCarga.Count -gt 0) { $cubiertas += "$($c.Key) ($($conCarga.Count))" } else { $sin += $c.Key }
+        $enProd   = @($conCarga | Where-Object { "$($_.Mode)" -notmatch 'Test|Audit' })
+        if ($enProd.Count -gt 0) { $cubiertas += "$($c.Key) ($($enProd.Count))" }
+        elseif ($conCarga.Count -gt 0) { $soloSim += $c.Key }
+        else { $sin += $c.Key }
+    }
+    if ($soloSim.Count -gt 0) {
+        $partes = @()
+        if ($cubiertas.Count -gt 0) { $partes += "En producción: $($cubiertas -join ', ')" }
+        $partes += "Solo en simulación: $($soloSim -join ', ')"
+        if ($sin.Count -gt 0) { $partes += "Sin directiva habilitada: $($sin -join ', ')" }
+        return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$($partes -join '. ')."
     }
     if ($cubiertas.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($pols.Count) directivas habilitadas no declaran ubicación en ninguna de las cargas evaluadas."
@@ -258,7 +286,7 @@ function Test-PavCtrlDlp06 {
         $sev = if ($sin -contains 'Exchange') { 'Alta' } else { 'Media' }
         return New-PavCtrlResult -Status PartiallyImplemented -Severity $sev -Evidence "Cubiertas: $($cubiertas -join ', '). Sin directiva habilitada: $($sin -join ', ')."
     }
-    return New-PavCtrlResult -Status Implemented -Evidence "Las cinco cargas evaluadas tienen directiva habilitada: $($cubiertas -join ', ')."
+    return New-PavCtrlResult -Status Implemented -Evidence "Las cinco cargas evaluadas tienen al menos una directiva en producción: $($cubiertas -join ', ')."
 }
 
 function Test-PavCtrlDlp07 {
@@ -293,7 +321,14 @@ function Test-PavCtrlDlp07 {
         )
     }
 
-    $conBloqueo = @($rules | Where-Object { & $tieneBloqueo $_ })
+    $configurado = @($rules | Where-Object { & $tieneBloqueo $_ })
+    # El bloqueo de una directiva en simulación no llega a aplicarse
+    $conBloqueo  = @($configurado | Where-Object { -not (Test-PavDlpSimulated -Data $Data -PolicyName $_.PolicyName) })
+    $enSim       = $configurado.Count - $conBloqueo.Count
+    $notaSim     = if ($enSim -gt 0) { " Otras $enSim tienen el bloqueo configurado en una directiva en simulación." } else { '' }
+    if ($configurado.Count -gt 0 -and $conBloqueo.Count -eq 0) {
+        return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$enSim de $($rules.Count) reglas activas tienen acciones de bloqueo, pero todas pertenecen a directivas en simulación y no se aplican."
+    }
     if ($conBloqueo.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($rules.Count) reglas activas aplica bloqueo, restricción de punto de conexión o de aplicaciones, cuarentena ni cifrado: la detección no impide la acción del usuario."
     }
@@ -301,7 +336,7 @@ function Test-PavCtrlDlp07 {
     # Cobertura por directiva: se considera cubierta si tiene al menos un
     # escalón de bloqueo entre sus reglas activas.
     $porDirectiva = @($rules | Group-Object PolicyName)
-    $cubiertas = @($porDirectiva | Where-Object { @($_.Group | Where-Object { & $tieneBloqueo $_ }).Count -gt 0 })
+    $cubiertas = @($porDirectiva | Where-Object { @($_.Group | Where-Object { $_ -in $conBloqueo }).Count -gt 0 })
     $sinCubrir = @($porDirectiva | Where-Object { $_ -notin $cubiertas })
 
     $ejemplos = ($conBloqueo | Select-Object -First 4 | ForEach-Object {
@@ -317,7 +352,7 @@ function Test-PavCtrlDlp07 {
     $pct = [math]::Round(($cubiertas.Count / $porDirectiva.Count) * 100)
     $listaSin = ($sinCubrir | Select-Object -First 6 | ForEach-Object { "'$($_.Name)'" }) -join ', '
     $status = if ($pct -ge 50) { 'PartiallyImplemented' } else { 'NotImplemented' }
-    return New-PavCtrlResult -Status $status -Evidence "$($cubiertas.Count) de $($porDirectiva.Count) directivas con reglas activas ($pct%) aplican bloqueo en algún escalón; $($conBloqueo.Count) de $($rules.Count) reglas lo aplican. Ejemplos con bloqueo: $ejemplos. Directivas que solo detectan: $listaSin."
+    return New-PavCtrlResult -Status $status -Evidence "$($cubiertas.Count) de $($porDirectiva.Count) directivas con reglas activas ($pct%) aplican bloqueo en algún escalón; $($conBloqueo.Count) de $($rules.Count) reglas lo aplican. Ejemplos con bloqueo: $ejemplos. Directivas sin bloqueo efectivo: $listaSin.$notaSim"
 }
 
 function Test-PavCtrlDlp08 {
@@ -355,8 +390,16 @@ function Test-PavCtrlDlp09 {
     if ($alert.Count -eq 0 -and $inc.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($rules.Count) reglas activas genera alertas ni informes de incidente."
     }
-    if ($alert.Count -eq 0 -or $inc.Count -eq 0) {
-        return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$($alert.Count) regla(s) generan alerta y $($inc.Count) generan informe de incidente, de $($rules.Count) activas."
+    # Lo que debe avisar a un administrador son las reglas de severidad alta;
+    # si ninguna la declara, se espera que avise al menos la mitad.
+    $avisan  = @($rules | Where-Object { $_ -in $alert -or $_ -in $inc })
+    $altas   = @($rules | Where-Object { "$(Get-PavProp $_ 'ReportSeverityLevel' '')" -match '^(High|Alta)$' })
+    $calladas = @($altas | Where-Object { $_ -notin $avisan })
+    if ($calladas.Count -gt 0) {
+        return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$($calladas.Count) de $($altas.Count) reglas de severidad alta no generan alerta ni informe de incidente: $(($calladas | Select-Object -First 4 | ForEach-Object { "'$($_.RuleName)'" }) -join ', '). En total avisan $($avisan.Count) de $($rules.Count) reglas activas."
+    }
+    if ($altas.Count -eq 0 -and $avisan.Count * 2 -lt $rules.Count) {
+        return New-PavCtrlResult -Status PartiallyImplemented -Evidence "Solo $($avisan.Count) de $($rules.Count) reglas activas generan alerta o informe de incidente, y ninguna declara severidad alta."
     }
     return New-PavCtrlResult -Status Implemented -Evidence "$($alert.Count) de $($rules.Count) reglas activas generan alerta, $($inc.Count) generan informe de incidente y $($sev.Count) declaran nivel de severidad."
 }
@@ -377,8 +420,8 @@ function Test-PavCtrlDlp10 {
     $deshabilitadas = @($pols | Where-Object { "$($_.Enabled)" -ne 'True' })
     $obsoletas = @()
     foreach ($p in $pols) {
-        [datetime]$f = [datetime]::MinValue
-        if (-not [datetime]::TryParse("$($p.WhenChanged)", [ref]$f)) { continue }
+        $f = ConvertTo-PavDate $p.WhenChanged
+        if ($null -eq $f) { continue }
         $dias = [int]($hoy - $f).TotalDays
         if ($dias -gt $umbral) { $obsoletas += [pscustomobject]@{ Name = $p.Name; Days = $dias; Enabled = $p.Enabled } }
     }

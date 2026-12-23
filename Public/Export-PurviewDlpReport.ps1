@@ -107,7 +107,7 @@ function Export-PurviewDlpReport {
                     'OneDrive' = $p.OneDriveLocation; 'Teams' = $p.TeamsLocation
                     'Teams Channel' = $p.TeamsChannelLocation; 'Endpoint' = $p.EndpointDlpLocation
                     '3rd Party App' = $p.ThirdPartyAppDlpLocation; 'On-Premises' = $p.OnPremisesScannerDlpLocation
-                    'PowerBI' = $p.PowerBIDlpLocation
+                    'PowerBI' = $p.PowerBIDlpLocation; 'Copilot y aplicaciones' = (Get-PavProp $p 'AppLocations' '')
                     'SPO Excepcion' = $p.SharePointLocationException; 'ODB Excepcion' = $p.OneDriveLocationException
                     'Teams Excepcion' = $p.TeamsLocationException; 'Endpoint Excepcion' = $p.EndpointDlpLocationException
                     'Exchange Sender' = $p.ExchangeSender; 'Exchange Sender Exc' = $p.ExchangeSenderException
@@ -191,7 +191,7 @@ function Export-PurviewDlpReport {
                 }
             }
 
-            # 6 ── Reglas - Metadatos (incluye árbol y AdvancedRule crudo)
+            # 6 ── Reglas - Metadatos 
             $shMeta = foreach ($r in $rules) {
                 [pscustomobject]@{
                     'Directiva' = $r.PolicyName; 'Regla' = $r.RuleName; 'Estado' = (& $estado $r)
@@ -201,15 +201,18 @@ function Export-PurviewDlpReport {
                     'Creada' = $r.WhenCreated; 'Modificada' = $r.WhenChanged
                     'Activacion' = $r.ActivationDate; 'Expiracion' = $r.ExpiryDate
                     'Comentario' = $r.Comment; 'GUID' = $r.RuleGuid
-                    'Condiciones Avanzadas' = (& $trunc $r.ConditionsTree)
-                    'AdvancedRule Raw' = (& $trunc $r.AdvancedRuleRaw)
                 }
+            }
+            # JSON aparte: en Metadatos hacía ilegible la hoja
+            $shJson = foreach ($r in @($rules | Where-Object { $_.AdvancedRuleRaw })) {
+                [pscustomobject]@{ 'Directiva' = $r.PolicyName; 'Regla' = $r.RuleName; 'AdvancedRule Raw' = (& $trunc $r.AdvancedRuleRaw) }
             }
 
             # 7 ── Leyenda
             $leyenda = @(
                 [pscustomobject]@{ Campo = 'Estado';   Descripcion = 'Habilitada / Deshabilitada segun la propiedad Disabled de la regla o Enabled de la directiva.' }
                 [pscustomobject]@{ Campo = 'Modo';     Descripcion = 'Enable = Enforce; TestWith/WithoutNotifications = simulacion; Audit/AuditAndNotify = auditoria.' }
+                [pscustomobject]@{ Campo = 'Efecto';   Descripcion = 'Que hace la regla. En condicional (bloquearia, avisaria) si la directiva esta en simulacion y todavia no ocurre.' }
                 [pscustomobject]@{ Campo = 'Avanzada'; Descripcion = 'Si = la regla usa AdvancedRule (JSON); sus condiciones se representan en el arbol.' }
                 [pscustomobject]@{ Campo = 'Tipos Info Sensible'; Descripcion = 'SITs con Mincount/Maxcount/Confidencelevel extraidos del arbol o de ContentContainsSensitiveInformation.' }
                 [pscustomobject]@{ Campo = 'Cond Avanzada (Arbol)'; Descripcion = 'Arbol logico AND/OR/NOT de la AdvancedRule en texto. NOT representa excepciones.' }
@@ -220,10 +223,12 @@ function Export-PurviewDlpReport {
             $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Reporte DLP' -Sheets ([ordered]@{
                 'Resumen Ejecutivo'    = $resumen
                 'Directivas DLP'       = $shPolicies
+                'Reglas - Resumen'     = @(Get-PavDlpRuleSheet -Data $Data)
                 'Reglas - Condiciones' = $shCond
                 'Reglas - Excepciones' = $shExc
                 'Reglas - Acciones'    = $shAct
                 'Reglas - Metadatos'   = $shMeta
+                'Reglas - JSON'        = @($shJson)
                 'Leyenda'              = $leyenda
             })
         }

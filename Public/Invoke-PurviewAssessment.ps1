@@ -253,7 +253,7 @@ function Invoke-PurviewAssessment {
                                    'Asignación Exchange' = $_.ExchangeLocation; 'Asignación SharePoint' = $_.SharePointLocation
                                    'Asignación OneDrive' = $_.OneDriveLocation; 'Asignación Grupos M365' = $_.ModernGroupLocation } }) }
                 'DLP'    { $sheets['DLP-Directivas'] = @($d.Policies | Select-Object Name, Enabled, Mode, Workload, Priority)
-                           $sheets['DLP-Reglas']     = @($d.Rules | Select-Object PolicyName, RuleName, Disabled, IsAdvancedRule, SensitiveInfoTypes, BlockAccess) }
+                           $sheets['DLP-Reglas']     = @(Get-PavDlpRuleSheet -Data $d) }
                 'IRM'    { $sheets['IRM-Directivas'] = @($d.Policies | ForEach-Object {
                                [pscustomobject]@{ 'Nombre' = $_.Name; 'Habilitada' = $_.Enabled; 'Escenario' = $_.Scenario
                                    'Categoría' = $_.PolicyCategory; 'Salud' = $_.HealthStatus
@@ -269,8 +269,7 @@ function Invoke-PurviewAssessment {
                                    'Revisores' = $pol.Reviewers; 'Buzón de revisión' = $pol.ReviewMailbox } }) }
                 'DLM'    { $sheets['DLM-Directivas'] = @($d.Policies | Select-Object Name, PolicyType, Mode, Enabled, ConfiguredLocations)
                            $sheets['DLM-Etiquetas']  = @($d.Tags | Select-Object Name, LabelCategory, RetentionAction, RetentionDuration, HasFilePlan) }
-                'RM'     { if (@($d.Findings).Count) { $sheets['RM-Hallazgos'] = @($d.Findings | Select-Object Severity, Area, Finding, Detail) }
-                           if (@($d.FilePlanProperties).Count) { $sheets['RM-FilePlan'] = @($d.FilePlanProperties | Select-Object Type, Name, CitationJurisdiction, CitationUrl, Priority, LastModifiedBy) }
+                'RM'     { if (@($d.FilePlanProperties).Count) { $sheets['RM-FilePlan'] = @($d.FilePlanProperties | Select-Object Type, Name, CitationJurisdiction, CitationUrl, Priority, LastModifiedBy) }
                            if (@($d.EventTypes).Count) { $sheets['RM-TiposEvento'] = @($d.EventTypes | Select-Object Name, LinkedLabelCount, LinkedLabels, Comment, Disabled) }
                            if (@($d.RecordTags).Count) { $sheets['RM-Registros'] = @($d.RecordTags | Select-Object Name, LabelCategory, RetentionAction, RetentionDuration, HasFilePlan, Department, Category, Citation, HasReviewStages) } }
                 'AUDIT'  { $sheets['AUDIT-Estado'] = @([pscustomobject]@{
@@ -278,8 +277,7 @@ function Invoke-PurviewAssessment {
                                'Nota' = $d.Status.IngestionNote
                                'Auditoría de buzones' = $d.Status.MailboxAuditing
                                'Directivas' = $d.Status.RetentionPolicyCount })
-                           if (@($d.RetentionPolicies).Count) { $sheets['AUDIT-Retencion'] = @($d.RetentionPolicies | Select-Object Name, Enabled, Priority, RetentionDuration, RecordTypes, Operations, UserIds, AppliesToAll, DistributionStatus) }
-                           if (@($d.Findings).Count) { $sheets['AUDIT-Hallazgos'] = @($d.Findings | Select-Object Severity, Area, Finding, Detail) } }
+                           if (@($d.RetentionPolicies).Count) { $sheets['AUDIT-Retencion'] = @($d.RetentionPolicies | Select-Object Name, Enabled, Priority, RetentionDuration, RecordTypes, Operations, UserIds, AppliesToAll, DistributionStatus) } }
                 'EDS'    { if (@($d.Cases).Count) { $sheets['EDS-Casos'] = @($d.Cases | Select-Object Name, CaseType, Status, MemberCount, Members, CreatedBy, CreatedUtc) }
                            if (@($d.HoldPolicies).Count) { $sheets['EDS-Retenciones'] = @($d.HoldPolicies | Select-Object Name, CaseName, Enabled, Exchange, SharePoint, OneDrive, DistributionStatus) } }
                 'SIT'    { $sheets['SIT-Inventario'] = @($d.Entities | ForEach-Object { [pscustomobject]@{ RulePackage = "$(Get-PavProp $_ 'RulePackName' '')"; Nombre = $_.Name; Id = $_.Id; Confianza = $_.RecommendedConfidence; Patrones = @($_.Patterns).Count } })

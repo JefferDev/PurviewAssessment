@@ -173,3 +173,50 @@ function Get-PavCustomSitInUse {
     })
     [pscustomobject]@{ Custom = $custom.Count; Used = @($usados | Select-Object -Unique) }
 }
+
+function ConvertTo-PavDate {
+<#
+.SYNOPSIS
+    Convierte a fecha el valor de una propiedad; $null si no lo es.
+.DESCRIPTION
+    Una fecha nunca debe pasar por texto: PowerShell la escribe en formato
+    invariante (mes/día) y [datetime]::TryParse la lee con la configuración
+    regional del equipo. En español, 12/22/2026 no se reconoce y 11/02/2026
+    pasa de noviembre a febrero sin dar error.
+#>
+    [CmdletBinding()]
+    [OutputType([datetime])]
+    param([Parameter(Position = 0)][AllowNull()][object]$Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [datetime]) { return $Value }
+    if ($Value -is [System.DateTimeOffset]) { return $Value.UtcDateTime }
+    [datetime]$f = [datetime]::MinValue
+    if ([datetime]::TryParse("$Value", [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$f)) { return $f }
+    return $null
+}
+
+function Test-PavIrmTenantSetting {
+<#
+.SYNOPSIS
+    Indica si un objeto de Get-InsiderRiskPolicy es la configuración del
+    tenant que Microsoft crea al habilitar la función, y no una directiva.
+#>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Position = 0)][AllowNull()][object]$Policy)
+    return ("$(Get-PavProp $Policy 'Scenario' '')" -eq 'TenantSetting' -or
+            "$(Get-PavProp $Policy 'Name' (Get-PavProp $Policy 'PolicyName' ''))" -like 'IRM_Tenant_Setting*')
+}
+
+function Test-PavFactoryItem {
+<#
+.SYNOPSIS
+    Indica si un descriptor del plan de archivos o un tipo de evento es de los
+    que Microsoft trae de fábrica: el servicio los devuelve sin autor.
+#>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Position = 0)][AllowNull()][object]$Item)
+    if ($null -eq $Item -or -not $Item.PSObject.Properties['CreatedBy']) { return $false }
+    return [string]::IsNullOrWhiteSpace("$($Item.CreatedBy)")
+}

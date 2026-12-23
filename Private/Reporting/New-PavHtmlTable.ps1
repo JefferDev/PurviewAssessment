@@ -48,6 +48,7 @@ function New-PavHtmlTable {
         foreach ($col in $Property) {
             $val = if ($row.PSObject.Properties[$col]) { $row.$col } else { $null }
             $text = if ($null -eq $val) { '' }
+                    elseif ($val -is [datetime]) { Format-PavDate $val }
                     elseif ($val -is [System.Collections.IEnumerable] -and $val -isnot [string]) { (@($val) -join ', ') }
                     else { [string]$val }
             [void]$sb.Append('<td>').Append((ConvertTo-PavHtml $text)).Append('</td>')
@@ -57,6 +58,14 @@ function New-PavHtmlTable {
 
     [void]$sb.AppendLine('</tbody></table></div>')
     $sb.ToString()
+}
+
+function Format-PavDate {
+    # Fecha sin ambigüedad entre día y mes, sea cual sea el idioma del equipo
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Position = 0)][datetime]$Value)
+    return $Value.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
 }
 
 function New-PavPropList {
@@ -95,6 +104,7 @@ function New-PavPropList {
     foreach ($pair in $pairs) {
         $raw = $pair.V
         $text = if ($null -eq $raw -or ($raw -is [string] -and [string]::IsNullOrWhiteSpace($raw))) { $null }
+                elseif ($raw -is [datetime]) { Format-PavDate $raw }
                 elseif ($raw -is [bool]) { if ($raw) { 'Sí' } else { 'No' } }
                 elseif ($raw -is [System.Collections.IEnumerable] -and $raw -isnot [string]) { (@($raw) -join ', ') }
                 else { [string]$raw }

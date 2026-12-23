@@ -93,7 +93,7 @@ function Test-PavCtrlMip03 {
     }
     $encSinMarca = @($enc | Where-Object { "$($_.HasContentMarking)" -ne 'True' })
     if ($encSinMarca.Count -eq 0) {
-        return New-PavCtrlResult -Status Implemented -Evidence "Las $($enc.Count) etiquetas con cifrado aplican además marcado visual: $nombres."
+        return New-PavCtrlResult -Status Implemented -Evidence "Las $($enc.Count) etiquetas con cifrado aplican además marcado visual: $(($enc | Select-Object -First 5 | ForEach-Object { $_.DisplayName }) -join ', ')."
     }
     return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$($mark.Count) de $($labels.Count) etiquetas aplican marcado visual ($nombres), pero $($encSinMarca.Count) etiqueta(s) con cifrado no lo aplican: $(($encSinMarca | Select-Object -First 5 | ForEach-Object { $_.DisplayName }) -join ', ')."
 }
@@ -243,8 +243,8 @@ function Test-PavCtrlMip10 {
     $stale = @()
     $sinFecha = 0
     foreach ($l in $labels) {
-        [datetime]$f = [datetime]::MinValue
-        if (-not [datetime]::TryParse("$($l.WhenChangedUTC)", [ref]$f)) { $sinFecha++; continue }
+        $f = ConvertTo-PavDate $l.WhenChangedUTC
+        if ($null -eq $f) { $sinFecha++; continue }
         $dias = [int]($hoy - $f).TotalDays
         if ($dias -gt $umbral) { $stale += [pscustomobject]@{ Name = $l.DisplayName; Days = $dias } }
     }

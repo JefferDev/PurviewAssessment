@@ -55,8 +55,14 @@ function ConvertFrom-PavAdvancedRule {
                 foreach ($valItem in @($value)) {
                     $groups = Get-PavProp $valItem 'Groups'
                     if ($groups) {
+                        # Sin el operador, 'SSN y tarjeta' se lee como 'SSN o tarjeta'
+                        $entre = "$(Get-PavProp $valItem 'Operator' 'And')".ToUpper()
+                        $ixG = 0
                         foreach ($group in @($groups)) {
                             $gName = Get-PavProp $group 'Name' 'Default'
+                            if (@($groups).Count -gt 1 -and $ixG -gt 0) { $lines.Add("$indent    $entre") }
+                            $ixG++
+                            $lines.Add("$indent    Grupo '$gName' ($("$(Get-PavProp $group 'Operator' 'Or')".ToUpper())):")
                             foreach ($sit in (Get-PavGroupSits $group)) {
                                 $f = Format-PavSitEntry $sit
                                 if ($f) { $sitNames.Add($f); $lines.Add("$indent    [$gName] $f") }
@@ -123,9 +129,14 @@ function ConvertFrom-PavAdvancedRule {
                 foreach ($valItem in @($value)) {
                     $groups = Get-PavProp $valItem 'Groups'
                     if ($groups) {
+                        $entre = "$(Get-PavProp $valItem 'Operator' 'And')".ToUpper()
+                        $ixG = 0
                         foreach ($group in @($groups)) {
+                            if ($ixG -gt 0) { $html += "<div class='pav-adv-op'>$(ConvertTo-PavHtml $entre)</div>" }
+                            $ixG++
+                            $opG = ConvertTo-PavHtml "$(Get-PavProp $group 'Operator' 'Or')".ToUpper()
                             $gName = ConvertTo-PavHtml (Get-PavProp $group 'Name' 'Default')
-                            $html += "<div class='pav-adv-group'>Grupo: $gName<ul>"
+                            $html += "<div class='pav-adv-group'>Grupo: $gName ($opG)<ul>"
                             foreach ($sit in (Get-PavGroupSits $group)) {
                                 $f = Format-PavSitEntry $sit
                                 if ($f) { $html += "<li class='pav-adv-sit'>$(ConvertTo-PavHtml $f)</li>" }

@@ -106,15 +106,19 @@ function Test-PavCtrlAiPorCarga {
     if ($match.Count -eq 0) {
         $gap = if ($Depende) { Get-PavCollectionGap $Data[$Carga] $Depende } else { '' }
         if ($gap) { return New-PavGapResult -Gap $gap -Subject "si algún elemento de $Carga $Descripcion" }
+        if ($items.Count -eq 0) {
+            $origen = @{ DLP = 'prevención de pérdida de datos'; DLM = 'retención'; CC = 'cumplimiento de comunicaciones'; IRM = 'riesgo interno' }[$Carga]
+            return New-PavCtrlResult -Status NotImplemented -Evidence "No hay directivas de $origen en el tenant, por lo que ninguna $Descripcion."
+        }
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguno de los $($items.Count) elementos de $Carga $Descripcion."
     }
-    return New-PavCtrlResult -Status Implemented -Evidence "$($match.Count) elemento(s) de $Carga $($Descripcion -replace '^no ', '')$(if ($match.Count -le 4) { ": $(($match | Select-Object -First 4 | ForEach-Object { "'$_'" }) -join ', ')" })."
+    return New-PavCtrlResult -Status Implemented -Evidence "$($match.Count) elemento(s) de $Carga hacen referencia a inteligencia artificial: $(($match | Select-Object -First 4 | ForEach-Object { $x = "$_".Trim(); if ($x.Length -gt 90) { $x = $x.Substring(0, 90) + '…' }; "'$x'" }) -join ', ')."
 }
 
 function Test-PavCtrlAi02 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
-    Test-PavCtrlAiPorCarga -Data $Data -Carga 'DLP' -Descripcion 'está dirigido a superficies de inteligencia artificial' -Depende 'Get-DlpComplianceRule' `
-        -Extractor { param($d) @($d.Policies | ForEach-Object { "$($_.Name) $($_.Workload) $($_.Comment)" }) + @($d.Rules | ForEach-Object { "$($_.RuleName) $($_.AppRestrictions)" }) }
+    Test-PavCtrlAiPorCarga -Data $Data -Carga 'DLP' -Descripcion 'está dirigida a superficies de inteligencia artificial' -Depende 'Get-DlpComplianceRule' `
+        -Extractor { param($d) @($d.Policies | ForEach-Object { "$($_.Name) $(Get-PavProp $_ 'AppLocations' '') $($_.Workload) $($_.Comment)" }) + @($d.Rules | ForEach-Object { "$($_.RuleName) $($_.AppRestrictions)" }) }
 }
 
 function Test-PavCtrlAi03 {
@@ -132,7 +136,7 @@ function Test-PavCtrlAi04 {
 function Test-PavCtrlAi05 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     Test-PavCtrlAiPorCarga -Data $Data -Carga 'IRM' -Descripcion 'contempla el uso indebido de inteligencia artificial' `
-        -Extractor { param($d) @($d.Policies | ForEach-Object { "$($_.Name) $($_.Scenario) $($_.PolicyCategory)" }) }
+        -Extractor { param($d) @($d.Policies | Where-Object { -not (Test-PavIrmTenantSetting $_) } | ForEach-Object { "$($_.Name) $($_.Scenario) $($_.PolicyCategory)" }) }
 }
 
 function Test-PavCtrlAi06 {

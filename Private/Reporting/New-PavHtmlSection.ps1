@@ -18,6 +18,10 @@ function New-PavHtmlSection {
     HTML de tarjetas de estadística de la sección (New-PavStat).
 .PARAMETER ContentHtml
     HTML del contenido (tarjetas, tablas).
+.PARAMETER Source
+    Datos recolectados de la carga. Si se indican y no hay contenido, la
+    sección dice que no existen elementos, o qué cmdlet no respondió, en vez
+    de atribuirlo a un error.
 .OUTPUTS
     [pscustomobject] PSTypeName 'PurviewAssessment.HtmlSection' con
     Id, Title y Html — el formato que consume New-PavHtmlDocument.
@@ -43,13 +47,23 @@ function New-PavHtmlSection {
         [Parameter()]
         [AllowNull()]
         [AllowEmptyString()]
-        [string]$ContentHtml
+        [string]$ContentHtml,
+
+        [Parameter()]
+        [AllowNull()]
+        [object]$Source
     )
 
     $titleEnc = ConvertTo-PavHtml $Title
     $descHtml = if ($Description) { '<p class="desc">{0}</p>' -f (ConvertTo-PavHtml $Description) } else { '' }
 
-    $body = if ([string]::IsNullOrWhiteSpace($ContentHtml)) {
+    $body = if ([string]::IsNullOrWhiteSpace($ContentHtml) -and $null -ne $Source) {
+        $cmds = @(@(Get-PavProp $Source 'Collection' @()) | ForEach-Object { "$(Get-PavProp $_ 'Cmdlet' '')" } | Where-Object { $_ })
+        $gap  = if ($cmds.Count) { Get-PavCollectionGap $Source $cmds } else { '' }
+        if ($gap) { '<div class="pav-empty">No se pudo leer por completo: {0}.</div>' -f (ConvertTo-PavHtml $gap) }
+        else { '<div class="pav-empty">Se consultó el servicio y no devolvió elementos.</div>' }
+    }
+    elseif ([string]::IsNullOrWhiteSpace($ContentHtml)) {
         '<div class="pav-empty">Esta carga de trabajo no fue evaluada en esta ejecución (sin datos o recolección omitida por error). Debe revisarse el log de la ejecución.</div>'
     }
     else {

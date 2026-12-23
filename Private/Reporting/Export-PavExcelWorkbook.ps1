@@ -79,7 +79,21 @@ function Export-PavExcelWorkbook {
             BoldTopRow    = $true
             Title         = $Title
         }
-        $data | Export-Excel @excelParams
+        $pkg = $data | Export-Excel @excelParams -PassThru
+        # AutoSize sigue al texto más largo; con condiciones o descripciones
+        # extensas dejaba columnas de varias pantallas de ancho.
+        $hoja = $pkg.Workbook.Worksheets[$name]
+        if ($hoja -and $hoja.Dimension) {
+            for ($c = 1; $c -le $hoja.Dimension.End.Column; $c++) {
+                if ($hoja.Column($c).Width -gt 70) { $hoja.Column($c).Width = 70 }
+            }
+            # Resumen de reglas: varias líneas por celda, para leer y no para filtrar
+            if ($name -in 'Reglas - Resumen', 'DLP-Reglas') {
+                $hoja.Cells[$hoja.Dimension.Address].Style.WrapText = $true
+                $hoja.Cells[$hoja.Dimension.Address].Style.VerticalAlignment = 'Top'
+            }
+        }
+        Close-ExcelPackage $pkg
         $written++
         Write-PavLog -Level Info -Message "Hoja '$name' escrita ($($data.Count) filas)."
     }

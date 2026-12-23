@@ -28,6 +28,19 @@ function Test-PavCtrlRm02 {
     return New-PavCtrlResult -Status Implemented -Evidence "$($reg.Count) de $($tags.Count) etiquetas son registros regulados: $(($reg | Select-Object -First 4 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
 }
 
+function Get-PavOwnFilePlanProperty {
+    # Descriptores creados por la organización, o de fábrica pero en uso por
+    # alguna etiqueta.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Data)
+    $etiquetas = @(Get-PavProp $Data 'RetentionLabels' @()) + @(Get-PavProp $Data 'RecordTags' @())
+    foreach ($d in @($Data.FilePlanProperties)) {
+        if (-not (Test-PavFactoryItem $d)) { $d; continue }
+        $usado = @($etiquetas | Where-Object { "$(Get-PavProp $_ "$($d.Type)" '')" -eq "$($d.Name)" })
+        if ($usado.Count -gt 0) { $d }
+    }
+}
+
 function Test-PavCtrlRm03 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
@@ -44,6 +57,13 @@ function Test-PavCtrlRm03 {
     # Un plan mínimo requiere al menos categoría o departamento, y una autoridad o citación
     $tieneClasif = @($props | Where-Object { $_.Type -in @('Category', 'Department', 'SubCategory') }).Count -gt 0
     $tieneFundamento = @($props | Where-Object { $_.Type -in @('Authority', 'Citation') }).Count -gt 0
+    # Un plan que solo tiene lo que Microsoft trae de fábrica no está definido
+    $propios = @(Get-PavOwnFilePlanProperty -Data $Data)
+    if ($propios.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceTag'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject "si alguna etiqueta usa los $($props.Count) descriptores del plan de archivos, todos de fábrica" }
+        return New-PavCtrlResult -Status NotImplemented -Evidence "El plan de archivos solo contiene los $($props.Count) descriptores que Microsoft trae de fábrica ($detalle) y ninguna etiqueta los usa."
+    }
     if ($tieneClasif -and $tieneFundamento) {
         return New-PavCtrlResult -Status Implemented -Evidence "$($props.Count) descriptores definidos en $($tipos.Count) tipo(s): $detalle."
     }
@@ -68,6 +88,13 @@ function Test-PavCtrlRm04 {
         if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si el plan de archivos define citaciones' }
         return New-PavCtrlResult -Status NotImplemented -Evidence 'No hay citaciones definidas en el plan de archivos: los periodos de conservación no se vinculan a ninguna norma.'
     }
+    $propias = @(Get-PavOwnFilePlanProperty -Data $Data | Where-Object Type -eq 'Citation')
+    if ($propias.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceTag'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject "si alguna etiqueta usa las $($cit.Count) citaciones, todas de fábrica" }
+        return New-PavCtrlResult -Status NotImplemented -Evidence "Solo existen las $($cit.Count) citaciones que Microsoft trae de fábrica y ninguna etiqueta las usa: los periodos de conservación no se vinculan a ninguna norma."
+    }
+    $cit = $propias
     $sinRef = @($cit | Where-Object { -not $_.HasCitationDetail })
     if ($sinRef.Count -eq 0) {
         return New-PavCtrlResult -Status Implemented -Evidence "Las $($cit.Count) citaciones declaran referencia normativa o jurisdicción: $(($cit | Select-Object -First 3 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
@@ -107,6 +134,11 @@ function Test-PavCtrlRm06 {
         if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si existen tipos de evento de retención' }
         return New-PavCtrlResult -Status NotImplemented -Evidence 'No hay tipos de evento de retención definidos: todos los plazos se computan desde la creación o modificación del contenido.'
     }
+    $propios = @($ev | Where-Object { -not (Test-PavFactoryItem $_) -or "$(Get-PavProp $_ 'LinkedLabelCount' 0)" -notin @('0', '') })
+    if ($propios.Count -eq 0) {
+        return New-PavCtrlResult -Status NotImplemented -Evidence "Solo existen los $($ev.Count) tipos de evento que Microsoft trae de fábrica y ninguna etiqueta los usa: todos los plazos se computan desde la creación o modificación del contenido."
+    }
+    $ev = $propios
     $inst = @($Data.Events).Count
     return New-PavCtrlResult -Status Implemented -Evidence "$($ev.Count) tipo(s) de evento definidos ($inst evento(s) registrados): $(($ev | Select-Object -First 4 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
 }
@@ -120,6 +152,9 @@ function Test-PavCtrlRm07 {
         if ($gap) { return New-PavGapResult -Gap $gap -Subject 'la asociación entre tipos de evento y etiquetas' }
         return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay tipos de evento definidos (ver PAV-RM-06).'
     }
+    # Los de fábrica sin uso no son una brecha: no los definió la organización
+    $ev = @($ev | Where-Object { -not (Test-PavFactoryItem $_) -or "$(Get-PavProp $_ 'LinkedLabelCount' 0)" -notin @('0', '') })
+    if ($ev.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'Solo existen los tipos de evento de fábrica, sin uso (ver PAV-RM-06).' }
     $huerfanos = @($ev | Where-Object { [int]"$($_.LinkedLabelCount)" -eq 0 })
     if ($huerfanos.Count -eq 0) {
         return New-PavCtrlResult -Status Implemented -Evidence "Los $($ev.Count) tipos de evento tienen etiquetas asociadas."

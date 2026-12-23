@@ -119,6 +119,8 @@ function Get-PurviewDlpData {
             WhenChanged    = Get-PavProp $pol 'WhenChanged'
         }
         foreach ($lp in $locationProps) { $obj[$lp] = Resolve-PavDlpLocation -PropName $lp -PolicyObj $pol }
+        # Copilot y otras aplicaciones no tienen propiedad propia: van en Locations
+        $obj['AppLocations'] = Resolve-PavDlpAppLocation (Get-PavProp $pol 'Locations')
         # Usuarios con ámbito a nivel de directiva (columnas del export original)
         $obj['ExchangeSender']          = Resolve-PavScopedUsers (Get-PavProp $pol 'ExchangeSender')
         $obj['ExchangeSenderException'] = Resolve-PavScopedUsers (Get-PavProp $pol 'ExchangeSenderException')
