@@ -49,6 +49,7 @@ function Export-PurviewControlReport {
 
         $res    = @($Evaluation.Results)
         $scores = @($Evaluation.DomainScores)
+        $globalTxt = $Evaluation.OverallScoreText
         Write-PavLog -Level Step -Message 'Generando informe de evaluación de controles...'
 
         # ── Resumen ejecutivo ────────────────────────────────────────────────
@@ -58,7 +59,8 @@ function Export-PurviewControlReport {
                 'Implementados' = $s.Implemented; 'Parciales' = $s.Partial
                 'No implementados' = $s.NotImplemented
                 'Requieren validación' = $s.RequiresValidation
-                'Puntaje' = "$($s.Score)%"
+                'Evaluables' = "$($s.Evaluable) de $($s.Total)"
+                'Puntaje' = $s.ScoreText
             }
         }
         $abiertos = @($res | Where-Object Status -in @('NotImplemented', 'PartiallyImplemented'))
@@ -74,7 +76,7 @@ function Export-PurviewControlReport {
         }
 
         $resumenHtml = (New-PavHtmlCard -Title 'Puntaje por dominio' -Expanded `
-            -BadgesHtml (New-PavBadge -Text "Implementación global: $($Evaluation.OverallScore)%" -Type $(if ($Evaluation.OverallScore -ge 70) { 'Ok' } elseif ($Evaluation.OverallScore -ge 40) { 'Warn' } else { 'Err' })) `
+            -BadgesHtml (New-PavBadge -Text "Implementación global: $globalTxt" -Type $(if ($null -eq $Evaluation.OverallScore) { 'Neutral' } elseif ($Evaluation.OverallScore -ge 70) { 'Ok' } elseif ($Evaluation.OverallScore -ge 40) { 'Warn' } else { 'Err' })) `
             -BodyHtml (New-PavHtmlTable -Data $scoreRows))
         if ($gapRows) {
             $resumenHtml += New-PavHtmlCard -Title 'Brechas priorizadas por severidad' -Expanded `
@@ -83,10 +85,10 @@ function Export-PurviewControlReport {
         }
 
         $sections = @(New-PavHtmlSection -Id 'ctrl-resumen' -Title 'Resumen de la evaluación' `
-            -Description "Catálogo de controles v$($Evaluation.CatalogVersion). El puntaje considera los controles verificables; los parcialmente implementados computan como medio control." `
+            -Description "Catálogo de controles v$($Evaluation.CatalogVersion). El puntaje considera los controles verificables; los parcialmente implementados computan como medio control. Un dominio sin controles verificables figura como 'No evaluable'." `
             -StatsHtml (New-PavStatGroup -Stats (
-                (New-PavStat -Label 'Implementación global' -Value "$($Evaluation.OverallScore)%"),
-                (New-PavStat -Label 'Controles evaluados' -Value "$($Evaluation.TotalControls)"),
+                (New-PavStat -Label 'Implementación global' -Value $globalTxt),
+                (New-PavStat -Label 'Controles evaluables' -Value "$($Evaluation.EvaluableCount) de $($Evaluation.TotalControls)"),
                 (New-PavStat -Label 'Implementados' -Value "$(@($res | Where-Object Status -eq 'Implemented').Count)"),
                 (New-PavStat -Label 'No implementados' -Value "$(@($res | Where-Object Status -eq 'NotImplemented').Count)"),
                 (New-PavStat -Label 'Requieren validación' -Value "$(@($res | Where-Object Status -eq 'RequiresValidation').Count)")
@@ -129,7 +131,7 @@ function Export-PurviewControlReport {
             $sections += (New-PavHtmlSection -Id "ctrl-$($s.Domain.ToLowerInvariant())" -Title $s.DomainName `
                 -Description "Evaluación de los $($s.Total) controles del dominio." `
                 -StatsHtml (New-PavStatGroup -Stats (
-                    (New-PavStat -Label 'Puntaje' -Value "$($s.Score)%"),
+                    (New-PavStat -Label 'Puntaje' -Value $s.ScoreText),
                     (New-PavStat -Label 'Implementados' -Value "$($s.Implemented) de $($s.Evaluable)"),
                     (New-PavStat -Label 'No implementados' -Value "$($s.NotImplemented)")
                 )) -ContentHtml ($filtros + ($cards -join "`n")))
@@ -139,7 +141,7 @@ function Export-PurviewControlReport {
             -Subtitle 'Nivel de implementación por dominio, con la evidencia técnica que sustenta cada veredicto (solo lectura)' `
             -ClientName $ClientName -Sections $sections `
             -StatsHtml (New-PavStatGroup -Stats (
-                (New-PavStat -Label 'Implementación global' -Value "$($Evaluation.OverallScore)%"),
+                (New-PavStat -Label 'Implementación global' -Value $globalTxt),
                 (New-PavStat -Label 'Controles' -Value "$($Evaluation.TotalControls)")
             ))
         $doc | Set-Content -Path $htmlPath -Encoding UTF8
@@ -148,7 +150,7 @@ function Export-PurviewControlReport {
         $excelPath = $null
         if (-not $SkipExcel) {
             $resumen = @(
-                [pscustomobject]@{ Metrica = 'Implementacion global';        Valor = "$($Evaluation.OverallScore)%" }
+                [pscustomobject]@{ Metrica = 'Implementacion global';        Valor = $globalTxt }
                 [pscustomobject]@{ Metrica = 'Controles del catalogo';       Valor = $Evaluation.TotalControls }
                 [pscustomobject]@{ Metrica = 'Controles evaluables';         Valor = $Evaluation.EvaluableCount }
                 [pscustomobject]@{ Metrica = 'Implementados';                Valor = @($res | Where-Object Status -eq 'Implemented').Count }
@@ -176,7 +178,7 @@ function Export-PurviewControlReport {
             }
             $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Evaluacion de controles' -Sheets ([ordered]@{
                 'Resumen'            = $resumen
-                'Puntaje por Dominio' = @($scores | Select-Object DomainName, Total, Implemented, Partial, NotImplemented, RequiresValidation, NotApplicable, Evaluable, Score)
+                'Puntaje por Dominio' = @($scores | Select-Object DomainName, Total, Implemented, Partial, NotImplemented, RequiresValidation, NotApplicable, Evaluable, @{ N = 'Score'; E = { $_.ScoreText } })
                 'Controles'          = $ctrlRows
             })
         }

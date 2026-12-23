@@ -4,10 +4,28 @@
 
 # ── eDiscovery ───────────────────────────────────────────────────────────────
 
+function New-PavEdsEmptyResult {
+    # Una cuenta sin el rol eDiscovery Administrator solo ve los casos de los
+    # que es miembro, y el servicio no avisa. Por eso un resultado vacío nunca
+    # demuestra ausencia, aunque el cmdlet haya respondido.
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)][AllowNull()][object]$Data,
+        [Parameter(Mandatory)][string]$Cmdlet,
+        [Parameter(Mandatory)][string]$Subject
+    )
+    $gap = Get-PavCollectionGap $Data $Cmdlet
+    if ($gap) { return New-PavGapResult -Gap $gap -Subject $Subject }
+    New-PavCtrlResult -Status RequiresValidation -EvidenceLevel NotDeterminable `
+        -UnreliableReason 'El servicio solo devuelve los casos visibles para la cuenta y no informa de los demás.' `
+        -Evidence "La consulta no devolvió elementos, pero no puede comprobarse ${Subject}: una cuenta sin el rol eDiscovery Administrator solo ve los casos de los que es miembro. Debe confirmarse en el portal o con esa cuenta."
+}
+
 function Test-PavCtrlEds01 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $c = @($Data.Cases)
-    if ($c.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence 'No existe ningún caso de descubrimiento electrónico en el tenant: la capacidad no está en uso.' }
+    if ($c.Count -eq 0) { return New-PavEdsEmptyResult -Data $Data -Cmdlet 'Get-ComplianceCase' -Subject 'si existen casos de descubrimiento electrónico' }
     $act = @($c | Where-Object { "$($_.Status)" -ne 'Closed' })
     return New-PavCtrlResult -Status Implemented -Evidence "$($c.Count) caso(s), $($act.Count) activo(s): $(($c | Select-Object -First 4 | ForEach-Object { "'$($_.Name)' [$($_.Status)]" }) -join ', ')."
 }
@@ -15,7 +33,7 @@ function Test-PavCtrlEds01 {
 function Test-PavCtrlEds02 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $h = @($Data.HoldPolicies)
-    if ($h.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence 'No existe ninguna retención legal: el contenido puede eliminarse por las políticas de retención antes de poder preservarse.' }
+    if ($h.Count -eq 0) { return New-PavEdsEmptyResult -Data $Data -Cmdlet 'Get-CaseHoldPolicy' -Subject 'si existen retenciones legales' }
     $act = @($h | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
     if ($act.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($h.Count) retenciones legales existentes están deshabilitadas." }
     return New-PavCtrlResult -Status Implemented -Evidence "$($act.Count) de $($h.Count) retenciones legales activas: $(($act | Select-Object -First 4 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
@@ -23,6 +41,7 @@ function Test-PavCtrlEds02 {
 
 function Test-PavCtrlEds03 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
+    if (@($Data.HoldPolicies).Count -eq 0) { return New-PavEdsEmptyResult -Data $Data -Cmdlet 'Get-CaseHoldPolicy' -Subject 'el alcance de las retenciones legales' }
     $h = @($Data.HoldPolicies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
     if ($h.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay retenciones legales activas cuyo alcance evaluar (ver PAV-EDS-02).' }
     $cub = @(); $sin = @()
@@ -30,14 +49,19 @@ function Test-PavCtrlEds03 {
         if (@($h | Where-Object { $v = "$(Get-PavProp $_ $u '')"; $v -and $v -ne 'No' }).Count -gt 0) { $cub += $u } else { $sin += $u }
     }
     if ($sin.Count -eq 0) { return New-PavCtrlResult -Status Implemented -Evidence "Las retenciones activas cubren Exchange, SharePoint y OneDrive." }
-    if ($cub.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($h.Count) retenciones activas no declaran ubicación en ninguna de las cargas principales." }
-    return New-PavCtrlResult -Status PartiallyImplemented -Evidence "Ubicaciones preservadas: $($cub -join ', '). Sin cobertura: $($sin -join ', ')."
+    # Una ubicación declarada es concluyente; su ausencia no lo es, porque el
+    # cmdlet devuelve 'No' aunque el caso preserve orígenes de datos.
+    $leido = if ($cub.Count -gt 0) { "Ubicaciones confirmadas: $($cub -join ', '). Sin confirmar: $($sin -join ', ')." }
+             else { "Las $($h.Count) retenciones activas no declaran ubicación por PowerShell en Exchange, SharePoint ni OneDrive." }
+    return New-PavCtrlResult -Status RequiresValidation -EvidenceLevel NotDeterminable `
+        -UnreliableReason (Get-PavUnreliableReason 'ExchangeLocation' 'Get-CaseHoldPolicy') `
+        -Evidence "$leido Los orígenes de datos se asocian al caso, por lo que el alcance debe confirmarse en el portal."
 }
 
 function Test-PavCtrlEds04 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $c = @($Data.Cases)
-    if ($c.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay casos cuyo acceso evaluar (ver PAV-EDS-01).' }
+    if ($c.Count -eq 0) { return New-PavEdsEmptyResult -Data $Data -Cmdlet 'Get-ComplianceCase' -Subject 'el acceso a los casos' }
     $sin = @($c | Where-Object { [int]"$($_.MemberCount)" -eq 0 })
     if ($sin.Count -eq $c.Count) {
         return New-PavCtrlResult -Status RequiresValidation -Evidence "Ninguno de los $($c.Count) casos declara miembros en los datos recolectados. La restricción de acceso puede estar gestionada por grupos de roles, lo que debe confirmarse en el portal."
@@ -68,7 +92,10 @@ function Test-PavCtrlAiPorCarga {
         [Parameter(Mandatory)][string]$Carga,
         [Parameter(Mandatory)][scriptblock]$Extractor,
         [Parameter(Mandatory)][string]$Descripcion,
-        [Parameter()][string]$SinCarga
+        [Parameter()][string]$SinCarga,
+
+        # Cmdlet cuya lectura incompleta impide afirmar una ausencia
+        [Parameter()][string]$Depende
     )
     if (-not $Data.ContainsKey($Carga) -or $null -eq $Data[$Carga]) {
         return New-PavCtrlResult -Status RequiresValidation -Evidence "No se recolectó la carga $Carga$(if ($SinCarga) { ": $SinCarga" })."
@@ -77,6 +104,8 @@ function Test-PavCtrlAiPorCarga {
     $patron = 'copilot|\bIA\b|artificial|CloudAIApp|ConnectedAIApp|GenerativeAI|AIApp'
     $match = @($items | Where-Object { "$_" -match $patron })
     if ($match.Count -eq 0) {
+        $gap = if ($Depende) { Get-PavCollectionGap $Data[$Carga] $Depende } else { '' }
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject "si algún elemento de $Carga $Descripcion" }
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguno de los $($items.Count) elementos de $Carga $Descripcion."
     }
     return New-PavCtrlResult -Status Implemented -Evidence "$($match.Count) elemento(s) de $Carga $($Descripcion -replace '^no ', '')$(if ($match.Count -le 4) { ": $(($match | Select-Object -First 4 | ForEach-Object { "'$_'" }) -join ', ')" })."
@@ -84,19 +113,19 @@ function Test-PavCtrlAiPorCarga {
 
 function Test-PavCtrlAi02 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
-    Test-PavCtrlAiPorCarga -Data $Data -Carga 'DLP' -Descripcion 'está dirigido a superficies de inteligencia artificial' `
+    Test-PavCtrlAiPorCarga -Data $Data -Carga 'DLP' -Descripcion 'está dirigido a superficies de inteligencia artificial' -Depende 'Get-DlpComplianceRule' `
         -Extractor { param($d) @($d.Policies | ForEach-Object { "$($_.Name) $($_.Workload) $($_.Comment)" }) + @($d.Rules | ForEach-Object { "$($_.RuleName) $($_.AppRestrictions)" }) }
 }
 
 function Test-PavCtrlAi03 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
-    Test-PavCtrlAiPorCarga -Data $Data -Carga 'DLM' -Descripcion 'conserva contenido generado por inteligencia artificial' `
+    Test-PavCtrlAiPorCarga -Data $Data -Carga 'DLM' -Descripcion 'conserva contenido generado por inteligencia artificial' -Depende 'Get-AppRetentionCompliancePolicy' `
         -Extractor { param($d) @($d.Policies | ForEach-Object { "$($_.Name) $($_.Applications) $($_.Workload)" }) + @($d.PolicyLocations | ForEach-Object { "$($_.Workload) $($_.IncludedDetails)" }) }
 }
 
 function Test-PavCtrlAi04 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
-    Test-PavCtrlAiPorCarga -Data $Data -Carga 'CC' -Descripcion 'supervisa interacciones con inteligencia artificial' `
+    Test-PavCtrlAiPorCarga -Data $Data -Carga 'CC' -Descripcion 'supervisa interacciones con inteligencia artificial' -Depende 'Get-SupervisoryReviewRule' `
         -Extractor { param($d) @($d.Policies | ForEach-Object { "$($_.Name) $($_.Workloads)" }) + @($d.Rules | ForEach-Object { "$($_.RuleName) $($_.Workloads) $($_.ContentSources)" }) }
 }
 
@@ -113,12 +142,23 @@ function Test-PavCtrlAi06 {
     if ("$($a.Status.UnifiedAuditLogIngestion)" -eq 'Deshabilitada') {
         return New-PavCtrlResult -Status NotImplemented -Evidence 'El registro de auditoría unificada está deshabilitado: ninguna interacción con la IA queda registrada.'
     }
-    $pol = @($a.RetentionPolicies | Where-Object { "$($_.Name) $($_.RecordTypes) $($_.Operations)" -match 'Copilot|AI' })
+    # Se identifica por el tipo de registro o la operación, no por el nombre de
+    # la directiva. Tipos del esquema de auditoría: CopilotInteraction y demás
+    # con 'Copilot', AIAppInteraction y ConnectedAIAppInteraction.
+    $patronIA = 'Copilot|\b(Connected)?AIApp'
+    $activas  = @($a.RetentionPolicies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
+    $pol      = @($activas | Where-Object { "$($_.RecordTypes) $($_.Operations)" -match $patronIA })
     if ("$($a.Status.UnifiedAuditLogIngestion)" -eq 'No determinable') {
         return New-PavCtrlResult -Status RequiresValidation -Evidence 'El estado del registro de auditoría no pudo verificarse; conéctese también a Exchange Online para confirmarlo.'
     }
     if ($pol.Count -gt 0) {
         return New-PavCtrlResult -Status Implemented -Evidence "El registro está habilitado y $($pol.Count) directiva(s) de retención cubren registros de inteligencia artificial: $(($pol | Select-Object -First 3 | ForEach-Object { "'$($_.Name)' ($($_.RetentionDuration))" }) -join ', ')."
+    }
+    $gap = Get-PavCollectionGap $a 'Get-UnifiedAuditLogRetentionPolicy'
+    if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si alguna directiva de retención conserva los registros de inteligencia artificial' }
+    $sinAmbito = @($activas | Where-Object { [bool](Get-PavProp $_ 'AppliesToAll' $false) })
+    if ($sinAmbito.Count -gt 0) {
+        return New-PavCtrlResult -Status RequiresValidation -Evidence "Ninguna directiva declara tipos de registro de inteligencia artificial, pero $($sinAmbito.Count) no limitan su ámbito y podrían incluirlos: $(($sinAmbito | Select-Object -First 3 | ForEach-Object { "'$($_.Name)'" }) -join ', '). Debe confirmarse en el portal."
     }
     return New-PavCtrlResult -Status PartiallyImplemented -Evidence 'El registro de auditoría está habilitado y captura las interacciones, pero ninguna directiva de retención las conserva más allá del periodo por defecto del plan.'
 }
@@ -127,8 +167,10 @@ function Test-PavCtrlAi07 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     if (-not $Data.ContainsKey('EDS') -or $null -eq $Data['EDS']) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectó la carga de eDiscovery: no puede evaluarse si el contenido generado por la IA es localizable.' }
     $e = $Data['EDS']
-    if (@($e.Cases).Count -eq 0) {
-        return New-PavCtrlResult -Status NotImplemented -Evidence 'No existe ningún caso de descubrimiento electrónico, por lo que el contenido generado por la IA no puede buscarse ni preservarse de forma defendible.'
+    if (@($e.Cases).Count -eq 0) { return New-PavEdsEmptyResult -Data $e -Cmdlet 'Get-ComplianceCase' -Subject 'si hay casos que permitan localizar el contenido generado por la IA' }
+    if (@($e.HoldPolicies).Count -eq 0) {
+        $gap = Get-PavCollectionGap $e 'Get-CaseHoldPolicy'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject "si alguna retención legal preserva el contenido de la IA; hay $(@($e.Cases).Count) caso(s)" }
     }
     $h = @($e.HoldPolicies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
     if ($h.Count -eq 0) {

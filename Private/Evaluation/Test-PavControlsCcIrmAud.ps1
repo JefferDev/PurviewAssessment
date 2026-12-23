@@ -6,7 +6,12 @@
 function Test-PavCtrlCc01 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies)
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen directivas de cumplimiento de comunicaciones en el tenant.' }
+    if ($p.Count -eq 0) {
+        # El detalle omite las deshabilitadas salvo con -IncludeDisabled
+        $inv = @(Get-PavProp $Data 'Inventory' @())
+        if ($inv.Count -gt 0) { return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($inv.Count) directivas existentes están deshabilitadas: $(($inv | Select-Object -First 4 | ForEach-Object { "'$($_.Name)'" }) -join ', ')." }
+        return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen directivas de cumplimiento de comunicaciones en el tenant.'
+    }
     $hab = @($p | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
     if ($hab.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($p.Count) directivas existentes están deshabilitadas." }
     return New-PavCtrlResult -Status Implemented -Evidence "$($hab.Count) de $($p.Count) directivas habilitadas: $(($hab | Select-Object -First 4 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
@@ -25,6 +30,8 @@ function Test-PavCtrlCc02 {
     $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
     if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas habilitadas que evaluar.' -EvidenceLevel NotDeterminable }
 
+    $gap = Get-PavCollectionGap $Data 'Get-SupervisoryReviewRule'
+    if ($gap) { return New-PavGapResult -Gap $gap -Subject "si las $($p.Count) directivas habilitadas tienen reglas asociadas" }
     $motivo = Get-PavUnreliableReason 'ProvisionStatus' 'Get-SupervisoryReviewPolicyV2'
     $conReglas = @($p | Where-Object { [int]"$(Get-PavProp $_ 'RulesCount' 0)" -gt 0 })
     $estados = @($p | ForEach-Object { "$($_.PolicyStatus)" } | Where-Object { $_ } | Sort-Object -Unique)
@@ -42,6 +49,9 @@ function Test-PavCtrlCc03 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
     if ($p.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No hay directivas habilitadas que evaluar.' }
+    # Los canales se leen de las reglas
+    $gap = Get-PavCollectionGap $Data 'Get-SupervisoryReviewRule'
+    if ($gap) { return New-PavGapResult -Gap $gap -Subject "qué canales supervisan las $($p.Count) directivas habilitadas" }
     $txt = (@($p | ForEach-Object { "$($_.Workloads)" }) -join ' ')
     $canales = [ordered]@{ 'Exchange' = 'Exchange'; 'Teams' = 'Teams'; 'Viva Engage' = 'Yammer|Viva' }
     $cub = @(); $sin = @()
@@ -123,6 +133,12 @@ function Test-PavCtrlIrm02 {
     $h = @($Data.Health)
     if ($h.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectó el estado de salud de las directivas.' }
     $mal = @($h | Where-Object { "$($_.HealthStatus)" -notin @('Healthy', 'Unknown', '') })
+    $desconocida = @($h | Where-Object { "$($_.HealthStatus)" -in @('Unknown', '') })
+    if ($mal.Count -eq 0 -and $desconocida.Count -gt 0) {
+        return New-PavCtrlResult -Status RequiresValidation -EvidenceLevel NotDeterminable `
+            -UnreliableReason 'El servicio no informó el estado de salud de todas las directivas.' `
+            -Evidence "$($desconocida.Count) de $($h.Count) directivas no informan su estado de salud: $(($desconocida | Select-Object -First 4 | ForEach-Object { "'$($_.PolicyName)'" }) -join ', '). Debe confirmarse en el portal."
+    }
     if ($mal.Count -eq 0) {
         return New-PavCtrlResult -Status Implemented -Evidence "Las $($h.Count) directivas evaluadas presentan estado saludable."
     }
@@ -147,6 +163,7 @@ function Test-PavCtrlIrm03 {
 function Test-PavCtrlIrm04 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $ind = @($Data.Indicators) + @($Data.ExtensibleIndicators)
+    if (@($Data.Policies).Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de riesgo interno cuyos indicadores evaluar (ver PAV-IRM-01).' }
     if ($ind.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence 'Las directivas no declaran indicadores de actividad: sin señales no hay evaluación de comportamiento.'
     }
@@ -201,6 +218,8 @@ function Test-PavCtrlAud03 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.RetentionPolicies)
     if ($p.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-UnifiedAuditLogRetentionPolicy'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si existen directivas de retención del registro de auditoría' }
         return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen directivas de retención del registro de auditoría: todos los registros caducan en el periodo por defecto del plan.'
     }
     $hab = @($p | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
@@ -211,7 +230,11 @@ function Test-PavCtrlAud03 {
 function Test-PavCtrlAud04 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.RetentionPolicies | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de retención de auditoría habilitadas (ver PAV-AUD-03).' }
+    if ($p.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-UnifiedAuditLogRetentionPolicy'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'cuánto se conserva el registro de auditoría' }
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de retención de auditoría habilitadas (ver PAV-AUD-03).'
+    }
     $mas = @($p | Where-Object { [int]"$($_.RetentionDays)" -gt 90 })
     if ($mas.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($p.Count) directivas conservan 90 días o menos, sin superar la retención por defecto: $(($p | Select-Object -First 4 | ForEach-Object { "'$($_.Name)' ($($_.RetentionDuration))" }) -join ', ')."
@@ -231,7 +254,11 @@ function Test-PavCtrlAud05 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
 
     $p = @($Data.RetentionPolicies)
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de retención de auditoría que evaluar.' }
+    if ($p.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-UnifiedAuditLogRetentionPolicy'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'la distribución de las directivas de retención de auditoría' }
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay directivas de retención de auditoría que evaluar.'
+    }
 
     $fallo = @($p | Where-Object { "$($_.DistributionStatus)" -in @('Failed', 'Error') })
     $pend  = @($p | Where-Object { "$($_.DistributionStatus)" -in @('Pending', 'NotStarted') })

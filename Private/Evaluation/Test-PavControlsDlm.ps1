@@ -4,7 +4,26 @@ function Test-PavCtrlDlm01 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $p = @($Data.Policies)
-    if ($p.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen directivas de retención en el tenant.' }
+    if ($p.Count -eq 0) {
+        # Las directivas que publican etiquetas de registro se informan en RM.
+        # Que no quede ninguna en este ámbito no significa que no haya retención.
+        $rm = @(@(Get-PavProp $Data 'RecordsScopePolicies' @()) | Where-Object { "$_" })
+        if ($rm.Count -gt 0) {
+            $nombres = ($rm | Select-Object -First 4 | ForEach-Object { "'$_'" }) -join ', '
+            $estado  = @(Get-PavProp $Data 'RecordsScopePolicyState' @())
+            if ($estado.Count -eq 0) {
+                return New-PavCtrlResult -Status RequiresValidation -EvidenceLevel NotDeterminable -Evidence "Las $($rm.Count) directivas de retención del tenant pertenecen al ámbito de gestión de registros: $nombres. Los datos no incluyen si están habilitadas."
+            }
+            $habRm = @($estado | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
+            if ($habRm.Count -eq 0) {
+                return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($rm.Count) directivas de retención del tenant, todas del ámbito de gestión de registros, están deshabilitadas: $nombres."
+            }
+            return New-PavCtrlResult -Status Implemented -Evidence "$($habRm.Count) de $($rm.Count) directivas de retención habilitadas, todas del ámbito de gestión de registros (se detallan en RM): $nombres."
+        }
+        $gap = Get-PavCollectionGap $Data 'Get-AppRetentionCompliancePolicy'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si existen directivas de retención; Get-RetentionCompliancePolicy no devolvió ninguna' }
+        return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen directivas de retención en el tenant.'
+    }
     $hab = @($p | Where-Object { "$($_.Enabled)" -in @('True', 'Sí') })
     if ($hab.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($p.Count) directivas de retención existentes están deshabilitadas."
@@ -25,6 +44,19 @@ function Test-PavCtrlDlm02 {
     foreach ($c in $principales) {
         if (@($locs | Where-Object { "$($_.Workload)" -eq $c }).Count -gt 0) { $cubiertas += $c } else { $sin += $c }
     }
+    # Las directivas de Teams solo se leen con el cmdlet de aplicaciones: si no
+    # respondió, su ausencia no puede afirmarse.
+    $gap = Get-PavCollectionGap $Data 'Get-AppRetentionCompliancePolicy'
+    if ($gap -and @($sin -match '^Teams').Count -gt 0) {
+        $otras = @($sin -notmatch '^Teams')
+        if ($otras.Count -eq 0) {
+            return New-PavGapResult -Gap $gap -Subject "la retención de $($sin -join ' y '); sí la tienen $($cubiertas -join ', ')"
+        }
+        if ($cubiertas.Count -eq 0) {
+            return New-PavGapResult -Gap $gap -Subject "la retención de Teams; sin alcance configurado en $($otras -join ', ')"
+        }
+        return New-PavCtrlResult -Status PartiallyImplemented -Evidence "Con retención: $($cubiertas -join ', '). Sin alcance configurado: $($otras -join ', '). Teams no pudo comprobarse: $gap."
+    }
     # Teams se considera cubierto si alguna de sus dos superficies lo está;
     # se informa la que falte, sin contarla como carga descubierta completa.
     $teamsParcial = ($cubiertas -match '^Teams').Count -gt 0 -and ($sin -match '^Teams').Count -gt 0
@@ -42,7 +74,13 @@ function Test-PavCtrlDlm03 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $t = @($Data.Tags)
-    if ($t.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen etiquetas de retención definidas: la conservación no puede diferenciarse por tipo documental.' }
+    if ($t.Count -eq 0) {
+        $rm = @(Get-PavProp $Data 'RecordsScopeTags' @())
+        if ($rm.Count -gt 0) {
+            return New-PavCtrlResult -Status Implemented -Evidence "$($rm.Count) etiqueta(s) de retención definidas, todas del ámbito de gestión de registros (se detallan en RM)."
+        }
+        return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen etiquetas de retención definidas: la conservación no puede diferenciarse por tipo documental.'
+    }
     return New-PavCtrlResult -Status Implemented -Evidence "$($t.Count) etiqueta(s) de retención definidas: $(($t | Select-Object -First 5 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
 }
 

@@ -156,10 +156,15 @@ function Get-PurviewLabelData {
     # ── Etiquetado automático (auto-labeling) ────────────────────────────────
     # Tolerante: si el tenant no expone los cmdlets (feature no aprovisionada
     # o rol insuficiente), se registra el aviso y el resto del informe sigue.
+    $trace        = [ordered]@{}
     $autoPolicies = @()
     $autoRules    = @()
-    if (-not $SkipAutoLabeling) {
+    if ($SkipAutoLabeling) {
+        foreach ($c in 'Get-AutoSensitivityLabelPolicy', 'Get-AutoSensitivityLabelRule') { Set-PavTrace $trace $c Skipped }
+    }
+    else {
         if (-not (Get-Command Get-AutoSensitivityLabelPolicy -ErrorAction SilentlyContinue)) {
+            foreach ($c in 'Get-AutoSensitivityLabelPolicy', 'Get-AutoSensitivityLabelRule') { Set-PavTrace $trace $c Missing }
             Write-PavLog -Level Warn -Message 'Etiquetado automático no disponible en esta sesión (cmdlet Get-AutoSensitivityLabelPolicy no registrado: feature no aprovisionada o rol insuficiente).'
         }
         else {
@@ -169,6 +174,7 @@ function Get-PurviewLabelData {
             })
             $rawAuto = @($rawAuto | Where-Object { "$(Get-PavProp $_ 'Mode' '')" -ne 'PendingDeletion' })
             [void](Resolve-PavDistributionStatus -Policies $rawAuto -CmdletName 'Get-AutoSensitivityLabelPolicy')
+            Set-PavTrace $trace 'Get-AutoSensitivityLabelPolicy' Ok
             Write-PavLog -Level Success -Message "Directivas de etiquetado automático: $($rawAuto.Count)"
 
             $guidMap = @{}
@@ -207,7 +213,10 @@ function Get-PurviewLabelData {
             }
 
             # Reglas POR DIRECTIVA (mismo patrón que DLP: evita timeouts REST)
-            if (Get-Command Get-AutoSensitivityLabelRule -ErrorAction SilentlyContinue) {
+            if (-not (Get-Command Get-AutoSensitivityLabelRule -ErrorAction SilentlyContinue)) { Set-PavTrace $trace 'Get-AutoSensitivityLabelRule' Missing }
+            else {
+                Set-PavTrace $trace 'Get-AutoSensitivityLabelRule' Ok
+                $sinReglas = 0
                 $ixQ = 0
                 foreach ($ap in $rawAuto) {
                     $ixQ++
@@ -228,6 +237,8 @@ function Get-PurviewLabelData {
                         Write-PavLog -Level Info -Message "      Reglas obtenidas: $(@($prs | Where-Object { $null -ne $_ }).Count)"
                     }
                     catch {
+                        $sinReglas++
+                        Set-PavTrace $trace 'Get-AutoSensitivityLabelRule' Partial "reglas no recuperadas en $sinReglas de $($rawAuto.Count) directiva(s)"
                         Write-PavLog -Level Warn -Message "      Reglas de '$pn' no recuperadas: $($_.Exception.Message)"
                     }
                 }
@@ -241,6 +252,7 @@ function Get-PurviewLabelData {
         Policies          = @($policies)
         AutoLabelPolicies = @($autoPolicies)
         AutoLabelRules    = @($autoRules)
+        Collection        = @($trace.Values)
         CollectedAt       = Get-Date
     }
 }

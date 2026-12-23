@@ -41,6 +41,7 @@ function Get-PurviewAuditData {
     Write-PavLog -Level Step -Message 'Recolectando configuración de auditoría...'
 
     # ── 1. Directivas de retención del registro de auditoría ─────────────────
+    $trace    = [ordered]@{}
     $policies = [System.Collections.Generic.List[object]]::new()
     if (Get-Command Get-UnifiedAuditLogRetentionPolicy -ErrorAction SilentlyContinue) {
         try {
@@ -54,11 +55,16 @@ function Get-PurviewAuditData {
                 Write-PavLog -Level Info -Message "  > [$ix/$($raw.Count)] Directiva: $(Get-PavProp $p 'Name' '(sin nombre)')"
                 $policies.Add((ConvertFrom-PavAuditRetentionPolicy $p))
             }
+            Set-PavTrace $trace 'Get-UnifiedAuditLogRetentionPolicy' Ok
             Write-PavLog -Level Success -Message "Directivas de retención de auditoría: $(@($policies).Count)"
         }
-        catch { Write-PavLog -Level Warn -Message "Directivas de retención no recuperadas: $($_.Exception.Message)" }
+        catch {
+            Set-PavTrace $trace 'Get-UnifiedAuditLogRetentionPolicy' Failed $_.Exception.Message
+            Write-PavLog -Level Warn -Message "Directivas de retención no recuperadas: $($_.Exception.Message)"
+        }
     }
     else {
+        Set-PavTrace $trace 'Get-UnifiedAuditLogRetentionPolicy' Missing
         Write-PavLog -Level Warn -Message 'Get-UnifiedAuditLogRetentionPolicy no disponible en esta sesión (requiere licencia de auditoría avanzada o rol adicional).'
     }
 
@@ -141,6 +147,7 @@ function Get-PurviewAuditData {
         RetentionPolicies = @($policies)
         Status            = $status
         Findings          = @($findings)
+        Collection        = @($trace.Values)
         CollectedAt       = Get-Date
     }
 }

@@ -42,6 +42,7 @@ function Get-PurviewRmData {
     Write-PavLog -Level Step -Message 'Recolectando configuración de Records Management...'
 
     # ── 1. Descriptores del file plan ────────────────────────────────────────
+    $trace = [ordered]@{}
     $props = [System.Collections.Generic.List[object]]::new()
     $planTypes = [ordered]@{
         'Department'  = 'Get-FilePlanPropertyDepartment'
@@ -54,6 +55,7 @@ function Get-PurviewRmData {
     foreach ($t in $planTypes.GetEnumerator()) {
         $cmd = $t.Value
         if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
+            Set-PavTrace $trace $cmd Missing
             Write-PavLog -Level Warn -Message "  - $cmd no disponible en esta sesión, se omite."
             continue
         }
@@ -62,9 +64,13 @@ function Get-PurviewRmData {
                 & $cmd -ErrorAction Stop
             })
             foreach ($p in $raw) { if ($null -ne $p) { $props.Add((ConvertFrom-PavFilePlanProperty $p $t.Key)) } }
+            Set-PavTrace $trace $cmd Ok
             Write-PavLog -Level Info -Message "  > $($t.Key): $(@($raw | Where-Object { $null -ne $_ }).Count)"
         }
-        catch { Write-PavLog -Level Warn -Message "  - $($t.Key) no recuperado: $($_.Exception.Message)" }
+        catch {
+            Set-PavTrace $trace $cmd Failed $_.Exception.Message
+            Write-PavLog -Level Warn -Message "  - $($t.Key) no recuperado: $($_.Exception.Message)"
+        }
     }
 
     # Estructura del file plan (jerarquía declarada), si el cmdlet existe
@@ -88,11 +94,18 @@ function Get-PurviewRmData {
                 Get-ComplianceRetentionEventType -LoadTag -ErrorAction Stop
             })
             foreach ($e in $raw) { if ($null -ne $e) { $eventTypes.Add((ConvertFrom-PavRetentionEventType $e)) } }
+            Set-PavTrace $trace 'Get-ComplianceRetentionEventType' Ok
             Write-PavLog -Level Info -Message "  > Tipos de evento: $(@($eventTypes).Count)"
         }
-        catch { Write-PavLog -Level Warn -Message "  - Tipos de evento no recuperados: $($_.Exception.Message)" }
+        catch {
+            Set-PavTrace $trace 'Get-ComplianceRetentionEventType' Failed $_.Exception.Message
+            Write-PavLog -Level Warn -Message "  - Tipos de evento no recuperados: $($_.Exception.Message)"
+        }
     }
-    else { Write-PavLog -Level Warn -Message '  - Get-ComplianceRetentionEventType no disponible en esta sesión.' }
+    else {
+        Set-PavTrace $trace 'Get-ComplianceRetentionEventType' Missing
+        Write-PavLog -Level Warn -Message '  - Get-ComplianceRetentionEventType no disponible en esta sesión.'
+    }
 
     $events = [System.Collections.Generic.List[object]]::new()
     if (Get-Command Get-ComplianceRetentionEvent -ErrorAction SilentlyContinue) {
@@ -110,7 +123,11 @@ function Get-PurviewRmData {
     $recordTags = [System.Collections.Generic.List[object]]::new()
     $allTags    = [System.Collections.Generic.List[object]]::new()
     $usage      = [System.Collections.Generic.List[string]]::new()
-    if (Get-Command Get-ComplianceTag -ErrorAction SilentlyContinue) {
+    if (-not (Get-Command Get-ComplianceTag -ErrorAction SilentlyContinue)) {
+        Set-PavTrace $trace 'Get-ComplianceTag' Missing
+        Write-PavLog -Level Warn -Message '  - Get-ComplianceTag no disponible en esta sesión.'
+    }
+    else {
         try {
             $rawTags = @(Invoke-PavRetry -OperationName 'Get-ComplianceTag' -MaxAttempts 2 -ScriptBlock {
                 Get-ComplianceTag -ErrorAction Stop
@@ -196,11 +213,16 @@ function Get-PurviewRmData {
                     Write-PavLog -Level Warn -Message "  - Etiqueta '$(Get-PavProp $t 'Name' '?')' no procesada: $($_.Exception.Message)"
                 }
             }
+            if ($tagFallidas -gt 0) { Set-PavTrace $trace 'Get-ComplianceTag' Partial "$tagFallidas etiqueta(s) sin procesar" }
+            else { Set-PavTrace $trace 'Get-ComplianceTag' Ok }
             if ($tagFallidas -gt 0) { Write-PavLog -Level Warn -Message "  - $tagFallidas etiqueta(s) no pudieron procesarse; el resto del inventario continúa." }
             $rmCount = @($allTags | Where-Object { $_.Scope -eq 'Gestión de registros' }).Count
             Write-PavLog -Level Info -Message "  > Etiquetas: $(@($allTags).Count) en total | $rmCount del ámbito de gestión de registros | $(@($allTags).Count - $rmCount) de ciclo de vida"
         }
-        catch { Write-PavLog -Level Warn -Message "  - Etiquetas de registro no recuperadas: $($_.Exception.Message)" }
+        catch {
+            Set-PavTrace $trace 'Get-ComplianceTag' Failed $_.Exception.Message
+            Write-PavLog -Level Warn -Message "  - Etiquetas de registro no recuperadas: $($_.Exception.Message)"
+        }
     }
 
     # ── 3b. Directivas de retención que publican las etiquetas ───────────────
@@ -313,6 +335,7 @@ function Get-PurviewRmData {
         AdaptiveScopes     = @($scopes)
         TagStorage         = $tagStorage
         Findings           = @($findings)
+        Collection         = @($trace.Values)
         CollectedAt        = Get-Date
     }
 }

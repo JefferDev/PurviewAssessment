@@ -24,6 +24,7 @@ function Get-PurviewEdsData {
     Write-PavLog -Level Step -Message 'Recolectando configuración de eDiscovery...'
 
     # ── Casos ────────────────────────────────────────────────────────────────
+    $trace = [ordered]@{}
     $cases = [System.Collections.Generic.List[object]]::new()
     if (Get-Command Get-ComplianceCase -ErrorAction SilentlyContinue) {
         try {
@@ -80,21 +81,33 @@ function Get-PurviewEdsData {
                     Guid        = [string](Get-PavProp $c 'Guid' '')
                 })
             }
+            Set-PavTrace $trace 'Get-ComplianceCase' Ok
             Write-PavLog -Level Success -Message "Casos de eDiscovery: $(@($cases).Count)"
         }
-        catch { Write-PavLog -Level Warn -Message "Casos no recuperados: $($_.Exception.Message)" }
+        catch {
+            Set-PavTrace $trace 'Get-ComplianceCase' Failed $_.Exception.Message
+            Write-PavLog -Level Warn -Message "Casos no recuperados: $($_.Exception.Message)"
+        }
     }
-    else { Write-PavLog -Level Warn -Message 'Get-ComplianceCase no disponible en esta sesión.' }
+    else {
+        Set-PavTrace $trace 'Get-ComplianceCase' Missing
+        Write-PavLog -Level Warn -Message 'Get-ComplianceCase no disponible en esta sesión.'
+    }
 
     # ── Retenciones legales asociadas a los casos ────────────────────────────
     $holds = [System.Collections.Generic.List[object]]::new()
-    if (Get-Command Get-CaseHoldPolicy -ErrorAction SilentlyContinue) {
+    if (-not (Get-Command Get-CaseHoldPolicy -ErrorAction SilentlyContinue)) { Set-PavTrace $trace 'Get-CaseHoldPolicy' Missing }
+    else {
         try {
+            Set-PavTrace $trace 'Get-CaseHoldPolicy' Ok
             # Las retenciones de un caso solo se devuelven al consultar con
             # -Case: la llamada global no las incluye.
             $rawH = @()
             try { $rawH += @(Invoke-PavRetry -OperationName 'Get-CaseHoldPolicy' -MaxAttempts 2 -ScriptBlock { Invoke-PavDistributionAware -CmdletName 'Get-CaseHoldPolicy' }) }
-            catch { Write-Verbose "Listado global de retenciones no disponible: $($_.Exception.Message)" }
+            catch {
+                Set-PavTrace $trace 'Get-CaseHoldPolicy' Failed $_.Exception.Message
+                Write-Verbose "Listado global de retenciones no disponible: $($_.Exception.Message)"
+            }
             foreach ($caso in @($cases)) {
                 $idCaso = "$($caso.Identity)"; $nomCaso = "$($caso.Name)"
                 foreach ($ref in @($idCaso, $nomCaso) | Where-Object { $_ } | Select-Object -Unique) {
@@ -143,7 +156,10 @@ function Get-PurviewEdsData {
             }
             Write-PavLog -Level Info -Message "  > Retenciones legales: $(@($holds).Count)"
         }
-        catch { Write-PavLog -Level Warn -Message "Retenciones legales no recuperadas: $($_.Exception.Message)" }
+        catch {
+            Set-PavTrace $trace 'Get-CaseHoldPolicy' Failed $_.Exception.Message
+            Write-PavLog -Level Warn -Message "Retenciones legales no recuperadas: $($_.Exception.Message)"
+        }
     }
 
     # Las ubicaciones preservadas se declaran en la regla de la retención
@@ -226,6 +242,7 @@ function Get-PurviewEdsData {
         Cases        = @($cases)
         HoldPolicies = @($holds)
         Searches     = @($searches)
+        Collection   = @($trace.Values)
         CollectedAt  = Get-Date
     }
 }

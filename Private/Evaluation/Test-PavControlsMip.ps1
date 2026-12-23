@@ -162,6 +162,8 @@ function Test-PavCtrlMip07 {
 
     $auto = @(Get-PavProp $Data 'AutoLabelPolicies' @())
     if ($auto.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-AutoSensitivityLabelPolicy'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si existen directivas de etiquetado automático' }
         return New-PavCtrlResult -Status NotImplemented -Evidence 'No se detectaron directivas de etiquetado automático en el tenant.'
     }
     return New-PavCtrlResult -Status Implemented -Evidence "$($auto.Count) directiva(s) de etiquetado automático: $(($auto | Select-Object -First 5 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
@@ -176,6 +178,8 @@ function Test-PavCtrlMip08 {
 
     $auto = @(Get-PavProp $Data 'AutoLabelPolicies' @())
     if ($auto.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-AutoSensitivityLabelPolicy'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'el modo de operación del etiquetado automático' }
         return New-PavCtrlResult -Status NotApplicable -Evidence 'No existen directivas de etiquetado automático, por lo que su modo de operación no aplica (ver PAV-MIP-07).'
     }
     $sim  = @($auto | Where-Object { "$($_.ModeFriendly)" -match 'Simulaci' })
@@ -196,30 +200,29 @@ function Test-PavCtrlMip09 {
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
 
     $rules = @(Get-PavProp $Data 'AutoLabelRules' @())
+    # Con lectura incompleta no puede negarse el uso, pero sí confirmarse
+    $gap = Get-PavCollectionGap $Data 'Get-AutoSensitivityLabelPolicy', 'Get-AutoSensitivityLabelRule'
+    if ($gap -and $rules.Count -eq 0) { return New-PavGapResult -Gap $gap -Subject 'qué tipos de información sensible usa el etiquetado automático' }
     if ($rules.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence 'No existen reglas de etiquetado automático, por lo que ningún tipo de información sensible alimenta la clasificación automática.'
     }
 
     # SIT personalizados del tenant, si la carga SIT se recolectó en la misma ejecución
-    $customNames = @()
-    if ($Options.ContainsKey('SitData') -and $Options.SitData) {
-        $customNames = @(@($Options.SitData.Entities) | ForEach-Object { "$($_.Name)" } | Where-Object { $_ })
-    }
+    $sitData = if ($Options.ContainsKey('SitData')) { $Options.SitData } else { $null }
 
     $conSit = @($rules | Where-Object { "$($_.SensitiveInfoTypes)" })
     if ($conSit.Count -eq 0) {
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'qué tipos de información sensible usa el etiquetado automático' }
         return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($rules.Count) reglas de etiquetado automático no declaran tipos de información sensible como condición."
     }
 
-    if ($customNames.Count -gt 0) {
-        $usados = @()
-        foreach ($r in $conSit) {
-            foreach ($n in $customNames) {
-                if ("$($r.SensitiveInfoTypes)" -like "*$n*" -and $usados -notcontains $n) { $usados += $n }
-            }
-        }
+    # La regla puede citar el SIT por nombre o por GUID, según cómo se creara
+    $cruce = Get-PavCustomSitInUse -Text @($conSit | ForEach-Object { "$($_.SensitiveInfoTypes)" }) -SitData $sitData
+    if ($cruce.Custom -gt 0) {
+        $usados = @($cruce.Used)
         if ($usados.Count -eq 0) {
-            return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$($conSit.Count) regla(s) usan tipos de información sensible, pero ninguno de los $($customNames.Count) SIT personalizados del tenant participa en el etiquetado automático."
+            if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si los SIT personalizados participan en el etiquetado automático' }
+            return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$($conSit.Count) regla(s) usan tipos de información sensible, pero ninguno de los $($cruce.Custom) SIT personalizados del tenant participa en el etiquetado automático."
         }
         return New-PavCtrlResult -Status Implemented -Evidence "$($usados.Count) SIT personalizado(s) alimentan el etiquetado automático: $(($usados | Select-Object -First 5) -join ', ')."
     }

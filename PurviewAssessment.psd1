@@ -1,6 +1,6 @@
 @{
     RootModule           = 'PurviewAssessment.psm1'
-    ModuleVersion        = '1.10.10'
+    ModuleVersion        = '1.10.11'
     GUID                 = '63080730-0a23-4ba4-86c5-d531cc38cf92'
     Author               = 'Jefferson Castiblanco'
     CompanyName          = 'Jefferson Castiblanco'
@@ -51,7 +51,7 @@
             Tags         = @('Purview', 'Compliance', 'Assessment', 'DLP', 'MIP', 'IRM', 'ReadOnly', 'Report')
             ProjectUri   = 'https://github.com/jefferdev/PurviewAssessment'
             LicenseUri   = 'https://github.com/jefferdev/PurviewAssessment/blob/main/LICENSE'
-            ReleaseNotes = 'v1.10.10: corrige el fallo del informe de Records Management en tenants sin directivas de publicacion de retencion, o cuando la sesion carece del rol que expone Get-RetentionCompliancePolicy.'
+            ReleaseNotes = 'v1.10.11: corrige veredictos falsos de la evaluacion de controles. Una carga que falla o un cmdlet no disponible queda como Requiere validacion, nunca como No implementado; un dominio sin controles verificables figura como No evaluable.'
         }
 
         # Metadatos propios del modulo (consumidos por Assert-PavModule y el gate)

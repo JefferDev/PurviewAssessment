@@ -418,3 +418,27 @@
 ## [1.10.10] - 2026-11-26
 ### Corregido
 - **El informe de Records Management abortaba con "The property 'Count' cannot be found on this object"** cuando el tenant no tenía directivas de publicación de retención, o cuando la sesión carecía del rol que expone `Get-RetentionCompliancePolicy` y la colección venía vacía. La causa: una asignación `$x = if (...) { $a } else { $b }` cuya rama devolvía una colección vacía asigna `$null` —y una de un solo elemento asigna el elemento suelto—, de modo que el `.Count` siguiente abortaba bajo StrictMode. Se envuelve la expresión en `@()`.
+
+## [1.10.11] - 2026-12-22
+### Corregido (veredictos falsos en la evaluación de controles)
+- **Una carga que falla ya no desaparece de la evaluación.** `Invoke-PurviewAssessment` entregaba al evaluador solo las cargas con datos, de modo que la corrección de 1.10.9 no surtía efecto en la ejecución normal. Ahora recibe todas las solicitadas y la evidencia cita el motivo del fallo.
+- **La falta de permisos ya no se informa como brecha.** Los colectores devuelven `Collection`, con los cmdlets que respondieron, faltaban, fallaron o respondieron en parte. Ningún control de MIP, DLP, RM, DLM, CC, auditoría ni IA afirma una ausencia si la lectura no se completó.
+- **eDiscovery:** un resultado vacío queda como `RequiresValidation`. Una cuenta sin el rol eDiscovery Administrator solo ve sus propios casos y el servicio no avisa.
+- **PAV-DLM-01 y PAV-DLM-03** dejan de negar la retención cuando toda ella pertenece al ámbito de gestión de registros.
+- **PAV-DLM-02** no da Teams por descubierto si `Get-AppRetentionCompliancePolicy` no respondió.
+- **PAV-EDS-03** no emite incumplimiento a partir de las ubicaciones de `Get-CaseHoldPolicy`, catalogadas como no fiables.
+- **PAV-DLP-02, 03 y 04** clasifican por palabras completas y por los tipos de información sensible de la regla. Buscar fragmentos hacía que 'Life' o 'Daniel' contaran como datos personales. El nombre de la regla pasa a ser una pista que lleva a `RequiresValidation`.
+- **PAV-AI-06** identifica los tipos de registro de Copilot e IA; `MailItemsAccessed` ya no cuenta. Solo considera directivas habilitadas.
+- **PAV-IRM-02** no da por saludable una directiva con estado `Unknown`. **PAV-IRM-04** no aplica si no hay directivas.
+- **PAV-MIP-09** cruza los SIT propios por GUID además de por nombre.
+- **PAV-DLP-10, PAV-DLP-05 y PAV-CC-01** ven las directivas deshabilitadas aunque no se use `-IncludeDisabled`, mediante la nueva propiedad `Inventory`. El detalle de los informes no cambia.
+- **Un dominio sin controles verificables figura como 'No evaluable'**, no como 0%. `Score` y `OverallScore` son `$null` en ese caso; se agregan `ScoreText` y `OverallScoreText`.
+- **Las respuestas de entrevista se validan** contra el catálogo y los cinco estados, antes de iniciar la recolección.
+
+### Cambiado
+- `-CategoryTerms` compara palabras completas y admite un asterisco final (`'derechohab*'`). Antes bastaba un fragmento.
+- `Invoke-PurviewControlEvaluation` acepta `-CollectionErrors`.
+- README y notas de la Release: el repositorio es público y la instalación no requiere token.
+
+### Agregado
+- `Tests/PurviewAssessment.Evidence.Tests.ps1`: distingue, control por control, la ausencia comprobada de la lectura fallida.

@@ -14,10 +14,12 @@ function Get-PurviewDlpData {
         (listas curadas de propiedades procesadas por un único pipeline:
         JSON REST → usuarios con ámbito → unión legible).
 .PARAMETER IncludeDisabled
-    Incluye directivas y reglas deshabilitadas.
+    Incluye directivas y reglas deshabilitadas en el detalle y en los
+    informes. Sin él, las deshabilitadas solo figuran en Inventory.
 .OUTPUTS
     [pscustomobject] PSTypeName 'PurviewAssessment.DlpData' con
-    Policies, Rules, CollectedAt.
+    Policies, Rules, Inventory (nombre, estado, modo y fecha de TODAS las
+    directivas, para la evaluación de controles), CollectedAt.
 .EXAMPLE
     $dlp = Get-PurviewDlpData -IncludeDisabled
     $dlp.Rules | Where-Object IsAdvancedRule -eq 'Sí'
@@ -37,6 +39,17 @@ function Get-PurviewDlpData {
 
     # Directivas en eliminación pendiente se excluyen siempre (patrón del script original)
     $rawPolicies = @($rawPolicies | Where-Object { "$(Get-PavProp $_ 'Mode' '')" -ne 'PendingDeletion' })
+    # El inventario conserva también las deshabilitadas, sin consultar sus
+    # reglas: la evaluación debe verlas aunque el informe las omita.
+    $inventory = @($rawPolicies | ForEach-Object {
+        [pscustomobject]@{
+            PSTypeName  = 'PurviewAssessment.PolicyInventory'
+            Name        = [string](Get-PavProp $_ 'Name' '')
+            Enabled     = [bool](Get-PavProp $_ 'Enabled' $true)
+            Mode        = [string](Get-PavProp $_ 'Mode' '')
+            WhenChanged = Get-PavProp $_ 'WhenChanged'
+        }
+    })
     if (-not $IncludeDisabled) {
         $rawPolicies = @($rawPolicies | Where-Object { [bool](Get-PavProp $_ 'Enabled' $true) })
     }
@@ -69,6 +82,9 @@ function Get-PurviewDlpData {
     }
     Write-Progress -Activity 'Recolectando reglas DLP' -Completed
     $rawRules = @($rawRules)
+    $trace = [ordered]@{}
+    if ($rulesFailed) { Set-PavTrace $trace 'Get-DlpComplianceRule' Partial "reglas no recuperadas en $rulesFailed de $($rawPolicies.Count) directiva(s)" }
+    else { Set-PavTrace $trace 'Get-DlpComplianceRule' Ok }
     if (-not $IncludeDisabled) {
         $rawRules = @($rawRules | Where-Object { -not [bool](Get-PavProp $_ 'Disabled' $false) })
     }
@@ -256,6 +272,8 @@ function Get-PurviewDlpData {
         PSTypeName  = 'PurviewAssessment.DlpData'
         Policies    = @($policies)
         Rules       = @($rules)
+        Inventory   = $inventory
+        Collection  = @($trace.Values)
         CollectedAt = Get-Date
     }
 }

@@ -112,6 +112,13 @@ function Invoke-PurviewAssessment {
     $resolved = if ($Workload -contains 'All') { @('MIP', 'DLP', 'IRM', 'CC', 'DLM', 'RM', 'AUDIT', 'EDS', 'SIT') } else { @($Workload) }
     # 'Labels' es alias histórico de 'MIP': se normaliza y se deduplica
     $resolved = @($resolved | ForEach-Object { if ($_ -eq 'Labels') { 'MIP' } else { $_ } } | Select-Object -Unique)
+    # Se validan antes de conectar: un estado mal escrito no debe descubrirse
+    # al final de la recolección.
+    if ($Evaluate -and $InterviewResponses.Count -gt 0) {
+        $catalogo  = Import-PowerShellDataFile -Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Controls/PavControlCatalog.psd1')
+        $problemas = @(Get-PavInterviewProblems -Responses $InterviewResponses -ControlId @($catalogo.Controls | ForEach-Object { $_.Id }))
+        if ($problemas.Count -gt 0) { throw "Respuestas de entrevista no válidas: $($problemas -join '; ')." }
+    }
     if (-not (Test-Path $OutputPath)) { New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null }
 
     # Bandera de sesión leída por Resolve-PavDistributionStatus
@@ -297,21 +304,28 @@ function Invoke-PurviewAssessment {
     # ── FASE 4: evaluación de controles (opcional) ────────────────────────────
     $evaluation = $null
     $evalReport = $null
-    if ($Evaluate -and $evaluated.Count -gt 0) {
+    if ($Evaluate) {
         try {
             $evalData = @{}
-            foreach ($w in $evaluated) { $evalData[$w] = $data[$w] }
+            $evalErrors = @{}
+            # Todas las cargas SOLICITADAS, también las que fallaron: sus
+            # controles quedan en 'Requiere validación'. Pasar solo las que
+            # trajeron datos las haría desaparecer del informe.
+            foreach ($w in $resolved) {
+                $evalData[$w] = $data[$w]
+                if ($null -eq $data[$w] -and $errors.Contains($w)) { $evalErrors[$w] = $errors[$w] }
+            }
             # Los SIT personalizados enriquecen la evaluación de otras cargas
             # (p. ej. saber si las reglas DLP usan identificadores propios).
             # Si se indicaron XML y la carga SIT no se pidió, se cargan aquí.
-            if (-not $evalData.ContainsKey('SIT') -and $SitXmlPath) {
+            if ((-not $evalData.ContainsKey('SIT') -or $null -eq $evalData['SIT']) -and $SitXmlPath) {
                 try {
                     $evalData['SIT'] = Get-PurviewSitData -XmlPath $SitXmlPath
                     Write-PavLog -Level Info -Message 'Catálogo de SIT cargado para el cruce de controles.'
                 }
                 catch { Write-PavLog -Level Warn -Message "No se pudo cargar el catálogo de SIT para la evaluación: $($_.Exception.Message)" }
             }
-            $evaluation = Invoke-PurviewControlEvaluation -Data $evalData -InterviewResponses $InterviewResponses
+            $evaluation = Invoke-PurviewControlEvaluation -Data $evalData -InterviewResponses $InterviewResponses -CollectionErrors $evalErrors
             $evalReport = Export-PurviewControlReport -Evaluation $evaluation -OutputPath $OutputPath -ClientName $ClientName -SkipExcel:$SkipExcel
         }
         catch {

@@ -16,6 +16,7 @@ function Get-PurviewDlmData {
     Assert-PavConnection
     Write-PavLog -Level Step -Message 'Recolectando configuración de retención (DLM)...'
 
+    $trace = [ordered]@{}
     $rawPolicies = @(Invoke-PavRetry -OperationName 'Get-RetentionCompliancePolicy' -ScriptBlock {
         Get-RetentionCompliancePolicy -DistributionDetail -ErrorAction Stop })
     $rawRules = @(Invoke-PavRetry -OperationName 'Get-RetentionComplianceRule' -ScriptBlock {
@@ -29,12 +30,16 @@ function Get-PurviewDlmData {
         try {
             $appPols = @(Invoke-PavRetry -OperationName 'Get-AppRetentionCompliancePolicy' -MaxAttempts 2 -ScriptBlock {
                 Get-AppRetentionCompliancePolicy -DistributionDetail -ErrorAction Stop })
+            Set-PavTrace $trace 'Get-AppRetentionCompliancePolicy' Ok
             if ($appPols.Count -gt 0) {
                 Write-PavLog -Level Info -Message "  > Directivas de aplicaciones (Teams, Viva Engage, ámbito adaptativo): $($appPols.Count)"
                 $rawPolicies += $appPols
             }
         }
-        catch { Write-PavLog -Level Warn -Message "  - Directivas de aplicaciones no recuperadas: $($_.Exception.Message)" }
+        catch {
+            Set-PavTrace $trace 'Get-AppRetentionCompliancePolicy' Failed $_.Exception.Message
+            Write-PavLog -Level Warn -Message "  - Directivas de aplicaciones no recuperadas: $($_.Exception.Message)"
+        }
         if (Get-Command Get-AppRetentionComplianceRule -ErrorAction SilentlyContinue) {
             try {
                 $appRules = @(Invoke-PavRetry -OperationName 'Get-AppRetentionComplianceRule' -MaxAttempts 2 -ScriptBlock {
@@ -44,7 +49,10 @@ function Get-PurviewDlmData {
             catch { Write-PavLog -Level Warn -Message "  - Reglas de aplicaciones no recuperadas: $($_.Exception.Message)" }
         }
     }
-    else { Write-PavLog -Level Warn -Message '  - Get-AppRetentionCompliancePolicy no disponible: las directivas de Teams y Viva Engage no podrán evaluarse.' }
+    else {
+        Set-PavTrace $trace 'Get-AppRetentionCompliancePolicy' Missing
+        Write-PavLog -Level Warn -Message '  - Get-AppRetentionCompliancePolicy no disponible: las directivas de Teams y Viva Engage no podrán evaluarse.'
+    }
     $rawTags = @(Invoke-PavRetry -OperationName 'Get-ComplianceTag' -ScriptBlock {
         Get-ComplianceTag -ErrorAction Stop })
     Write-PavLog -Level Info -Message "Directivas: $($rawPolicies.Count) | Reglas: $($rawRules.Count) | Etiquetas: $($rawTags.Count)"
@@ -323,8 +331,12 @@ function Get-PurviewDlmData {
         Tags            = $tagsCiclo
         RecordsScopeTags     = $tagsRegistro
         RecordsScopePolicies = @($polRegistro)
+        # Estado de esas directivas, para no informar en el ámbito de ciclo de
+        # vida que el tenant carece de retención cuando la gestiona RM.
+        RecordsScopePolicyState = @(@($policies) | Where-Object { $polRegistro -contains "$($_.Name)" } | Select-Object Name, Enabled, Mode)
         FilePlans       = @($filePlans)
         ReviewStages    = @($reviewStages)
+        Collection      = @($trace.Values)
         CollectedAt     = Get-Date
     }
 }

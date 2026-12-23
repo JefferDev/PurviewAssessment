@@ -13,36 +13,21 @@ Módulo de PowerShell para el **assessment de solo lectura** de Microsoft Purvie
 
 ## Instalación
 
-El módulo se distribuye por **GitHub Releases** sobre un repositorio **privado**, no por la Galería de PowerShell. Cada etiqueta `vX.Y.Z` publica un paquete con su huella SHA256, que el instalador verifica antes de desplegar.
-
-Al ser privado, toda descarga exige un token. Genera un **fine-grained PAT** limitado a este repositorio con permiso de lectura en *Contents*, y expórtalo en la sesión:
-
-```powershell
-$env:GITHUB_TOKEN = 'github_pat_...'
-```
+El módulo se distribuye por **GitHub Releases** sobre un repositorio **público**, no por la Galería de PowerShell. Cada etiqueta `vX.Y.Z` publica un paquete con su huella SHA256, que el instalador verifica antes de desplegar.
 
 ### Instalación remota (cualquier equipo con PowerShell 7.2+)
 
 ```powershell
-$u = 'https://raw.githubusercontent.com/jefferdev/PurviewAssessment/main/Install-PurviewAssessment.ps1'
-$h = @{ Authorization = "Bearer $env:GITHUB_TOKEN" }
-& ([scriptblock]::Create((irm $u -Headers $h)))
+irm https://raw.githubusercontent.com/jefferdev/PurviewAssessment/main/Install-PurviewAssessment.ps1 | iex
 ```
 
-Instala la última Release en `CurrentUser`, verifica la huella, resuelve `ExchangeOnlineManagement` e `ImportExcel`, e importa el módulo. El propio instalador reutiliza `GITHUB_TOKEN` para consultar la API y descargar el paquete.
+Instala la última Release en `CurrentUser`, verifica la huella, resuelve `ExchangeOnlineManagement` e `ImportExcel`, e importa el módulo.
 
 ### Una versión concreta, o reinstalar
 
 ```powershell
-& ([scriptblock]::Create((irm $u -Headers $h))) -Version 1.10.9 -Force
-```
-
-### Si algún día haces público el repositorio
-
-El token deja de ser necesario y basta la forma corta:
-
-```powershell
-irm https://raw.githubusercontent.com/jefferdev/PurviewAssessment/main/Install-PurviewAssessment.ps1 | iex
+$u = 'https://raw.githubusercontent.com/jefferdev/PurviewAssessment/main/Install-PurviewAssessment.ps1'
+& ([scriptblock]::Create((irm $u))) -Version 1.10.11 -Force
 ```
 
 ### Desde el repositorio clonado (desarrollo)
@@ -56,7 +41,7 @@ Import-Module ./PurviewAssessment/PurviewAssessment.psd1 -Force
 
 ```powershell
 Get-Module PurviewAssessment -ListAvailable | Select-Object Version, ModuleBase
-Import-Module PurviewAssessment -RequiredVersion 1.10.8   # fijar una versión anterior
+Import-Module PurviewAssessment -RequiredVersion 1.10.10   # fijar una versión anterior
 ```
 
 ## Uso rápido

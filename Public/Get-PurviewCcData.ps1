@@ -4,10 +4,12 @@ function Get-PurviewCcData {
     Recolecta y parsea directivas y reglas de Communication Compliance
     (solo lectura). Port de Export-CCPolicies.ps1.
 .PARAMETER IncludeDisabled
-    Incluye directivas con Enabled = False.
+    Incluye directivas con Enabled = False en el detalle y en los informes.
+    Sin él, solo figuran en Inventory.
 .OUTPUTS
     [pscustomobject] PSTypeName 'PurviewAssessment.CcData' con
-    Policies, Rules, CollectedAt.
+    Policies, Rules, Inventory (todas las directivas, con su estado),
+    CollectedAt.
 .EXAMPLE
     (Get-PurviewCcData).Rules | Where-Object Direction -Match 'Outbound'
 #>
@@ -22,14 +24,26 @@ function Get-PurviewCcData {
         Get-SupervisoryReviewPolicyV2 -ErrorAction Stop
     })
     $rawRules = @()
+    $trace = [ordered]@{}
     try {
         $rawRules = @(Invoke-PavRetry -OperationName 'Get-SupervisoryReviewRule' -ScriptBlock {
             Get-SupervisoryReviewRule -ErrorAction Stop
         })
+        Set-PavTrace $trace 'Get-SupervisoryReviewRule' Ok
     }
-    catch { Write-PavLog -Level Warn -Message "Lectura global de reglas CC falló: $($_.Exception.Message)" }
+    catch {
+        Set-PavTrace $trace 'Get-SupervisoryReviewRule' Failed $_.Exception.Message
+        Write-PavLog -Level Warn -Message "Lectura global de reglas CC falló: $($_.Exception.Message)"
+    }
     Write-PavLog -Level Info -Message "Directivas CC: $($rawPolicies.Count) | Reglas: $($rawRules.Count)"
 
+    $inventory = @($rawPolicies | ForEach-Object {
+        [pscustomobject]@{
+            PSTypeName = 'PurviewAssessment.PolicyInventory'
+            Name       = [string](Get-PavProp $_ 'Name' '')
+            Enabled    = ("$(Get-PavProp $_ 'Enabled' $true)" -ne 'False')
+        }
+    })
     if (-not $IncludeDisabled) {
         $rawPolicies = @($rawPolicies | Where-Object { "$(Get-PavProp $_ 'Enabled' $true)" -ne 'False' })
     }
@@ -153,6 +167,8 @@ function Get-PurviewCcData {
         PSTypeName  = 'PurviewAssessment.CcData'
         Policies    = @($policies)
         Rules       = @($rules)
+        Inventory   = $inventory
+        Collection  = @($trace.Values)
         CollectedAt = Get-Date
     }
 }

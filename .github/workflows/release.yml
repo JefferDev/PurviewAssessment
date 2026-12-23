@@ -110,18 +110,15 @@ jobs:
 
             SHA256 del paquete: `${{ env.SHA }}`
 
-            Instalacion en un equipo nuevo (PowerShell 7.2 o superior). El
-            repositorio es privado, de modo que se requiere un token de lectura:
+            Instalacion en un equipo nuevo (PowerShell 7.2 o superior):
 
             ```powershell
-            $env:GITHUB_TOKEN = 'github_pat_...'
             $u = 'https://raw.githubusercontent.com/${{ github.repository }}/main/Install-PurviewAssessment.ps1'
-            $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN" }
-            & ([scriptblock]::Create((irm $u -Headers $h)))
+            & ([scriptblock]::Create((irm $u)))
             ```
 
             Instalacion de esta version concreta:
 
             ```powershell
-            & ([scriptblock]::Create((irm $u -Headers $h))) -Version ${{ env.VER }}
+            & ([scriptblock]::Create((irm $u))) -Version ${{ env.VER }}
             ```

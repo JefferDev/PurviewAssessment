@@ -1,6 +1,26 @@
 # Evaluadores del dominio DLP. Mismo contrato que el resto: reciben -Data y
 # -Options, devuelven Status + Evidence citando objetos y valores concretos.
 
+function ConvertTo-PavCategoryText {
+<#
+.SYNOPSIS
+    Normaliza un nombre para compararlo por palabras completas.
+.DESCRIPTION
+    Minúsculas, sin acentos, con los signos convertidos en espacios y las
+    palabras unidas por mayúsculas separadas: 'T-PII-RFCFisico' pasa a
+    't pii rfc fisico', y 'DriversLicenseUS' a 'drivers license us'.
+#>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Position = 0)][AllowNull()][AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
+    # Sin acentos: descomponer y descartar las marcas diacríticas
+    $t = $Text.Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', ''
+    $t = $t -replace "['\u2019]", ''
+    $t = $t -creplace '(?<=[a-z0-9])(?=[A-Z])', ' ' -creplace '(?<=[A-Z])(?=[A-Z][a-z])', ' '
+    return ($t.ToLowerInvariant() -replace '[^a-z0-9]+', ' ').Trim()
+}
+
 function Get-PavDlpSitCategory {
 <#
 .SYNOPSIS
@@ -9,8 +29,15 @@ function Get-PavDlpSitCategory {
 .DESCRIPTION
     Se usa para determinar si el conjunto de reglas cubre datos personales,
     financieros o de salud. La clasificación es indicativa: nombra la
-    categoría probable, y la evidencia siempre cita el SIT concreto para que
-    el consultor pueda contrastarla.
+    categoría probable, y la evidencia siempre cita la regla concreta para
+    que el consultor pueda contrastarla.
+
+    Compara palabras completas, admitiendo el plural. Buscar fragmentos daba
+    coincidencias falsas: 'ife' en 'Life', 'nie' en 'Daniel', 'pci' en 'spci'.
+.PARAMETER ExtraTerms
+    Términos propios del tenant por categoría. También se comparan como
+    palabra completa; un asterisco final admite cualquier terminación
+    ('derechohab*').
 .OUTPUTS
     [string[]] categorías detectadas: PII, Financiero, Salud.
 #>
@@ -23,34 +50,43 @@ function Get-PavDlpSitCategory {
         [Parameter(Position = 1)][hashtable]$ExtraTerms = @{}
     )
 
-    if ([string]::IsNullOrWhiteSpace($Text)) { return @() }
-    $t = $Text.ToLowerInvariant()
-    $cats = @()
+    $t = ConvertTo-PavCategoryText $Text
+    if (-not $t) { return @() }
 
-    $pii = 'cedula', 'cédula', 'curp', 'rfc', ' ine', 'ife', 'pasaporte', 'passport', 'dni', 'nie',
-           'social security', 'ssn', 'national id', 'identity card', 'identification', 'licencia de conducir',
-           'driver', 'nomina', 'nómina', 'payroll', 'employee', 'empleado', 'personal data', 'datos personales',
-           'nss', 'seguro social', 'telefono', 'address', 'domicilio'
-    $fin = 'credit card', 'tarjeta', 'debit', 'iban', 'swift', 'clabe', 'bank account', 'cuenta bancaria',
-           'routing', 'p-card', 'pcard', 'pci', 'financial', 'financiero', 'financiera', 'payment', 'pago',
-           'factura', 'invoice', 'contable', 'nomina bancaria'
-    $sal = 'health', 'salud', 'medical', 'médic', 'medic', 'hipaa', 'ephi', ' phi', 'diagnos', 'patient',
-           'paciente', 'clinic', 'clínic', 'expediente medico', 'seguro medico', 'incapacidad'
-
-    # Términos propios del tenant, si se proporcionaron
-    foreach ($cat in @('PII', 'Financiero', 'Salud')) {
-        if ($ExtraTerms.ContainsKey($cat)) {
-            switch ($cat) {
-                'PII'        { $pii += @($ExtraTerms[$cat] | ForEach-Object { "$_".ToLowerInvariant() }) }
-                'Financiero' { $fin += @($ExtraTerms[$cat] | ForEach-Object { "$_".ToLowerInvariant() }) }
-                'Salud'      { $sal += @($ExtraTerms[$cat] | ForEach-Object { "$_".ToLowerInvariant() }) }
-            }
-        }
+    # Escritos ya normalizados: minúsculas, sin acentos ni signos
+    $terminos = [ordered]@{
+        PII = @(
+            'pii', 'cedula', 'curp', 'rfc', 'ine', 'ife', 'pasaporte', 'passport', 'dni', 'nie', 'cpf', 'rut'
+            'social security', 'social insurance', 'ssn', 'nss', 'seguro social', 'population registry'
+            'national id', 'national identity', 'identity card', 'identity number', 'identification'
+            'tarjeta de identidad', 'documento de identidad', 'taxpayer', 'date of birth', 'fecha de nacimiento', 'full name'
+            'licencia de conducir', 'driver license', 'drivers license', 'driving license'
+            'nomina', 'payroll', 'employee', 'empleado', 'personal data', 'datos personales'
+            'telefono', 'phone number', 'physical address', 'home address', 'postal address', 'domicilio'
+        )
+        Financiero = @(
+            'pci', 'credit card', 'debit card', 'debit', 'p card', 'pcard', 'tarjeta de credito', 'tarjeta credito'
+            'tarjeta de debito', 'tarjeta debito', 'tarjeta bancaria', 'numero de tarjeta', 'numero tarjeta'
+            'iban', 'swift', 'clabe', 'bank account', 'cuenta bancaria', 'aba routing', 'routing number', 'routing'
+            'financial', 'financier*', 'payment', 'pago', 'factura', 'invoice', 'contable'
+        )
+        Salud = @(
+            'phi', 'ephi', 'hipaa', 'health*', 'salud', 'medic*', 'diagnos*', 'patient', 'paciente', 'clinic*'
+            'incapacidad', 'disease', 'enfermedad', 'enfermedades', 'lab test'
+        )
     }
-    foreach ($k in $pii) { if ($t -like "*$k*") { $cats += 'PII'; break } }
-    foreach ($k in $fin) { if ($t -like "*$k*") { $cats += 'Financiero'; break } }
-    foreach ($k in $sal) { if ($t -like "*$k*") { $cats += 'Salud'; break } }
-    return @($cats)
+
+    return @(foreach ($cat in $terminos.Keys) {
+        $lista = @($terminos[$cat])
+        if ($ExtraTerms.ContainsKey($cat)) { $lista += @($ExtraTerms[$cat]) }
+        foreach ($k in $lista) {
+            $abierto = "$k".EndsWith('*')
+            $n = ConvertTo-PavCategoryText "$k"
+            if (-not $n) { continue }
+            $fin = if ($abierto) { '' } else { '(s|es)?\b' }
+            if ($t -match "\b$n$fin") { $cat; break }
+        }
+    })
 }
 
 function Get-PavDlpRuleSits {
@@ -70,40 +106,25 @@ function Test-PavCtrlDlp01 {
     $rules = @($Data.Rules)
     if ($rules.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron reglas DLP.' }
 
-    # Los SIT se citan por nombre o por GUID segun como se haya construido la
-    # regla, por lo que el cruce contempla ambos identificadores.
-    $custom = @()
-    if ($Options.ContainsKey('SitData') -and $Options.SitData) {
-        # Acceso seguro: no toda fuente de SIT expone ambas propiedades, y bajo
-        # StrictMode leer una inexistente aborta el evaluador entero.
-        $custom = @(@($Options.SitData.Entities) | ForEach-Object {
-            [pscustomobject]@{
-                Name = "$(Get-PavProp $_ 'Name')"
-                Id   = "$(Get-PavProp $_ 'Id')"
-            }
-        } | Where-Object { $_.Name -or $_.Id })
-    }
     $conSit = @($rules | Where-Object { Get-PavDlpRuleSits $_ })
 
+    $gap = Get-PavCollectionGap $Data 'Get-DlpComplianceRule'
     if ($conSit.Count -eq 0) {
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si las reglas DLP usan tipos de información sensible' }
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($rules.Count) reglas DLP declara tipos de información sensible como condición."
     }
-    if ($custom.Count -eq 0) {
+    # Los SIT se citan por nombre o por GUID según cómo se construyera la regla
+    $sitData = if ($Options.ContainsKey('SitData')) { $Options.SitData } else { $null }
+    $cruce   = Get-PavCustomSitInUse -Text @($conSit | ForEach-Object { Get-PavDlpRuleSits $_ }) -SitData $sitData
+    if ($cruce.Custom -eq 0) {
         return New-PavCtrlResult -Status RequiresValidation -Evidence "$($conSit.Count) de $($rules.Count) reglas usan tipos de información sensible, pero no se recolectó el catálogo de SIT personalizados (carga SIT) para confirmar si son propios de la organización."
     }
-    $usados = @()
-    foreach ($r in $conSit) {
-        $txt = Get-PavDlpRuleSits $r
-        foreach ($c in $custom) {
-            $etiqueta = if ($c.Name) { $c.Name } else { $c.Id }
-            if ($usados -contains $etiqueta) { continue }
-            if (($c.Name -and $txt -like "*$($c.Name)*") -or ($c.Id -and $txt -like "*$($c.Id)*")) { $usados += $etiqueta }
-        }
-    }
+    $usados = @($cruce.Used)
     if ($usados.Count -eq 0) {
-        return New-PavCtrlResult -Status NotImplemented -Evidence "Las reglas DLP solo emplean tipos integrados: ninguno de los $($custom.Count) SIT personalizados del tenant participa en las condiciones de detección."
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si los SIT personalizados participan en las reglas DLP' }
+        return New-PavCtrlResult -Status NotImplemented -Evidence "Las reglas DLP solo emplean tipos integrados: ninguno de los $($cruce.Custom) SIT personalizados del tenant participa en las condiciones de detección."
     }
-    return New-PavCtrlResult -Status Implemented -Evidence "$($usados.Count) de $($custom.Count) SIT personalizados participan en las reglas DLP: $(($usados | Select-Object -First 6) -join ', ')."
+    return New-PavCtrlResult -Status Implemented -Evidence "$($usados.Count) de $($cruce.Custom) SIT personalizados participan en las reglas DLP: $(($usados | Select-Object -First 6) -join ', ')."
 }
 
 function Test-PavCtrlDlpCategoria {
@@ -119,13 +140,28 @@ function Test-PavCtrlDlpCategoria {
     if ($rules.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron reglas DLP.' }
 
     $extra = if ($Options -and $Options.ContainsKey('CategoryTerms')) { $Options.CategoryTerms } else { @{} }
+    # Nombre de los SIT propios que la regla cite solo por GUID
+    $nombrePorId = @{}
+    if ($Options.ContainsKey('SitData')) {
+        foreach ($e in @(Get-PavProp $Options.SitData 'Entities' @())) {
+            $id = "$(Get-PavProp $e 'Id' '')"
+            if ($id) { $nombrePorId[$id] = "$(Get-PavProp $e 'Name' '')" }
+        }
+    }
     $match = @()
+    $porNombre = @()
     $clasificadas = 0
     foreach ($r in $rules) {
-        $txt = "$(Get-PavDlpRuleSits $r) $($r.RuleName) $($r.PolicyName)"
+        # Solo cuentan los tipos de información sensible de la regla. Su nombre
+        # expresa una intención, no lo que detecta: sirve de pista, no de prueba.
+        $txt = "$(Get-PavProp $r 'SensitiveInfoTypes' '')"
+        foreach ($m in [regex]::Matches($txt, '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')) {
+            if ($nombrePorId.ContainsKey($m.Value)) { $txt += " ; $($nombrePorId[$m.Value])" }
+        }
         $cats = @(Get-PavDlpSitCategory $txt $extra)
         if ($cats.Count -gt 0) { $clasificadas++ }
         if ($cats -contains $Categoria) { $match += $r }
+        elseif (@(Get-PavDlpSitCategory "$($r.RuleName) ; $($r.PolicyName)" $extra) -contains $Categoria) { $porNombre += $r }
     }
     if ($match.Count -gt 0) {
         $ejemplos = ($match | Select-Object -First 4 | ForEach-Object { "'$($_.PolicyName)' → '$($_.RuleName)'" }) -join '; '
@@ -134,6 +170,9 @@ function Test-PavCtrlDlpCategoria {
             return New-PavCtrlResult -Status PartiallyImplemented -Evidence "Se detectaron $($match.Count) regla(s) para datos de tipo $Categoria, pero todas están deshabilitadas: $ejemplos."
         }
         return New-PavCtrlResult -Status Implemented -Evidence "$($activas.Count) regla(s) activa(s) cubren datos de tipo ${Categoria}: $ejemplos."
+    }
+    if ($porNombre.Count -gt 0) {
+        return New-PavCtrlResult -Status RequiresValidation -Evidence "$($porNombre.Count) regla(s) sugieren por su nombre datos de tipo $Categoria, pero sus tipos de información sensible no permiten confirmarlo: $(($porNombre | Select-Object -First 4 | ForEach-Object { "'$($_.PolicyName)' → '$($_.RuleName)'" }) -join '; '). Debe revisarse qué detectan, o ampliarse el diccionario con -CategoryTerms."
     }
     # Si NINGUNA regla del tenant pudo clasificarse en categoría alguna, la
     # nomenclatura no es interpretable por el diccionario: afirmar que no hay
@@ -144,6 +183,8 @@ function Test-PavCtrlDlpCategoria {
     if ($Condicional) {
         return New-PavCtrlResult -Status RequiresValidation -Evidence "No se detectaron reglas orientadas a datos de tipo $Categoria en las $($rules.Count) reglas evaluadas. Debe confirmarse con el cliente si la organización trata este tipo de dato; de no hacerlo, el control no aplica."
     }
+    $gap = Get-PavCollectionGap $Data 'Get-DlpComplianceRule'
+    if ($gap) { return New-PavGapResult -Gap $gap -Subject "si hay reglas para datos de tipo $Categoria" }
     return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($rules.Count) reglas DLP evaluadas cubre datos de tipo $Categoria."
 }
 
@@ -173,7 +214,8 @@ function Test-PavCtrlDlp05 {
 
     $pols = @($Data.Policies | Where-Object { "$($_.Enabled)" -eq 'True' })
     if ($pols.Count -eq 0) {
-        $total = @($Data.Policies).Count
+        # El detalle omite las deshabilitadas salvo con -IncludeDisabled
+        $total = [math]::Max(@($Data.Policies).Count, @(Get-PavProp $Data 'Inventory' @()).Count)
         if ($total -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron directivas DLP.' }
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $total directivas DLP está habilitada."
     }
@@ -324,7 +366,10 @@ function Test-PavCtrlDlp10 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
 
-    $pols = @($Data.Policies)
+    # Inventory incluye las deshabilitadas, que el detalle omite por defecto y
+    # que son justamente las que este control debe señalar.
+    $pols = @(Get-PavProp $Data 'Inventory' @())
+    if ($pols.Count -eq 0) { $pols = @($Data.Policies) }
     if ($pols.Count -eq 0) { return New-PavCtrlResult -Status RequiresValidation -Evidence 'No se recolectaron directivas DLP.' }
 
     $umbral = if ($Options.ContainsKey('StaleDays')) { [int]$Options.StaleDays } else { 365 }

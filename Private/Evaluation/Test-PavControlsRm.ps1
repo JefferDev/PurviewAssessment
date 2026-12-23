@@ -5,6 +5,8 @@ function Test-PavCtrlRm01 {
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $tags = @($Data.RecordTags)
     if ($tags.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceTag'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si existen etiquetas que declaren registros' }
         return New-PavCtrlResult -Status NotImplemented -Evidence 'No existe ninguna etiqueta que declare el contenido como registro: las etiquetas de retención conservan el contenido pero no lo hacen inmutable.'
     }
     return New-PavCtrlResult -Status Implemented -Evidence "$($tags.Count) etiqueta(s) declaran contenido como registro: $(($tags | Select-Object -First 5 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
@@ -14,7 +16,11 @@ function Test-PavCtrlRm02 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $tags = @($Data.RecordTags)
-    if ($tags.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de registro, por lo que la distinción entre regulado y ordinario no aplica (ver PAV-RM-01).' }
+    if ($tags.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceTag'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'el tipo de las etiquetas de registro' }
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de registro, por lo que la distinción entre regulado y ordinario no aplica (ver PAV-RM-01).'
+    }
     $reg = @($tags | Where-Object { "$($_.Regulatory)" -in @('True', 'Sí') })
     if ($reg.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Las $($tags.Count) etiquetas de registro son de tipo ordinario: ninguna se declara como registro regulado, por lo que un administrador puede retirarlas o acortar su periodo."
@@ -26,7 +32,11 @@ function Test-PavCtrlRm03 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $props = @($Data.FilePlanProperties)
+    $clasif     = 'Get-FilePlanPropertyDepartment', 'Get-FilePlanPropertyCategory', 'Get-FilePlanPropertySubCategory'
+    $fundamento = 'Get-FilePlanPropertyAuthority', 'Get-FilePlanPropertyCitation'
     if ($props.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data ($clasif + $fundamento + 'Get-FilePlanPropertyReferenceId')
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si el plan de archivos tiene descriptores definidos' }
         return New-PavCtrlResult -Status NotImplemented -Evidence 'No hay descriptores de plan de archivos definidos (departamento, categoría, autoridad, citación ni identificador de referencia).'
     }
     $tipos = @($props | Group-Object Type)
@@ -37,6 +47,12 @@ function Test-PavCtrlRm03 {
     if ($tieneClasif -and $tieneFundamento) {
         return New-PavCtrlResult -Status Implemented -Evidence "$($props.Count) descriptores definidos en $($tipos.Count) tipo(s): $detalle."
     }
+    # Un tipo que no pudo leerse no puede darse por ausente
+    $sinLeer = @()
+    if (-not $tieneClasif)     { $sinLeer += $clasif }
+    if (-not $tieneFundamento) { $sinLeer += $fundamento }
+    $gap = Get-PavCollectionGap $Data $sinLeer
+    if ($gap) { return New-PavGapResult -Gap $gap -Subject "si el plan de archivos está completo; se leyeron $($props.Count) descriptores ($detalle)" }
     $falta = @()
     if (-not $tieneClasif)     { $falta += 'clasificación (categoría o departamento)' }
     if (-not $tieneFundamento) { $falta += 'fundamento (autoridad o citación)' }
@@ -47,7 +63,11 @@ function Test-PavCtrlRm04 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $cit = @($Data.FilePlanProperties | Where-Object Type -eq 'Citation')
-    if ($cit.Count -eq 0) { return New-PavCtrlResult -Status NotImplemented -Evidence 'No hay citaciones definidas en el plan de archivos: los periodos de conservación no se vinculan a ninguna norma.' }
+    if ($cit.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-FilePlanPropertyCitation'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si el plan de archivos define citaciones' }
+        return New-PavCtrlResult -Status NotImplemented -Evidence 'No hay citaciones definidas en el plan de archivos: los periodos de conservación no se vinculan a ninguna norma.'
+    }
     $sinRef = @($cit | Where-Object { -not $_.HasCitationDetail })
     if ($sinRef.Count -eq 0) {
         return New-PavCtrlResult -Status Implemented -Evidence "Las $($cit.Count) citaciones declaran referencia normativa o jurisdicción: $(($cit | Select-Object -First 3 | ForEach-Object { "'$($_.Name)'" }) -join ', ')."
@@ -62,7 +82,11 @@ function Test-PavCtrlRm05 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $tags = @($Data.RecordTags)
-    if ($tags.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de registro que evaluar (ver PAV-RM-01).' }
+    if ($tags.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceTag'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'la configuración de las etiquetas de registro' }
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de registro que evaluar (ver PAV-RM-01).'
+    }
     $con = @($tags | Where-Object { "$($_.HasFilePlan)" -in @('True', 'Sí') })
     if ($con.Count -eq 0) {
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguna de las $($tags.Count) etiquetas de registro tiene descriptores de plan de archivos asignados."
@@ -79,6 +103,8 @@ function Test-PavCtrlRm06 {
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $ev = @($Data.EventTypes)
     if ($ev.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceRetentionEventType'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'si existen tipos de evento de retención' }
         return New-PavCtrlResult -Status NotImplemented -Evidence 'No hay tipos de evento de retención definidos: todos los plazos se computan desde la creación o modificación del contenido.'
     }
     $inst = @($Data.Events).Count
@@ -89,7 +115,11 @@ function Test-PavCtrlRm07 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $ev = @($Data.EventTypes)
-    if ($ev.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay tipos de evento definidos (ver PAV-RM-06).' }
+    if ($ev.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceRetentionEventType'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'la asociación entre tipos de evento y etiquetas' }
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay tipos de evento definidos (ver PAV-RM-06).'
+    }
     $huerfanos = @($ev | Where-Object { [int]"$($_.LinkedLabelCount)" -eq 0 })
     if ($huerfanos.Count -eq 0) {
         return New-PavCtrlResult -Status Implemented -Evidence "Los $($ev.Count) tipos de evento tienen etiquetas asociadas."
@@ -104,7 +134,11 @@ function Test-PavCtrlRm08 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $tags = @($Data.RecordTags)
-    if ($tags.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de registro que evaluar (ver PAV-RM-01).' }
+    if ($tags.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceTag'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'la configuración de las etiquetas de registro' }
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de registro que evaluar (ver PAV-RM-01).'
+    }
     # Solo exigible a las etiquetas que eliminan contenido al vencer
     $eliminan = @($tags | Where-Object { "$($_.RetentionAction)" -match 'elimin' })
     if ($eliminan.Count -eq 0) {
@@ -125,7 +159,11 @@ function Test-PavCtrlRm09 {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $tags = @($Data.RecordTags)
-    if ($tags.Count -eq 0) { return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de registro que evaluar (ver PAV-RM-01).' }
+    if ($tags.Count -eq 0) {
+        $gap = Get-PavCollectionGap $Data 'Get-ComplianceTag'
+        if ($gap) { return New-PavGapResult -Gap $gap -Subject 'la configuración de las etiquetas de registro' }
+        return New-PavCtrlResult -Status NotApplicable -Evidence 'No hay etiquetas de registro que evaluar (ver PAV-RM-01).'
+    }
     # La aplicación automática se evidencia por vínculo a evento o por regla de auto-aplicación
     $auto = @($tags | Where-Object { "$($_.EventTypeId)" })
     if ($auto.Count -eq 0) {
