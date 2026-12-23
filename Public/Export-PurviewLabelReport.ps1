@@ -62,8 +62,8 @@ function Export-PurviewLabelReport {
 
         $sections = New-PavLabelSections -Data $Data
 
-        $doc = New-PavHtmlDocument -Title 'Etiquetas de Sensibilidad — Microsoft Purview' `
-            -Subtitle 'Assessment de Information Protection (solo lectura)' `
+        $doc = New-PavHtmlDocument -Title 'Information Protection — Microsoft Purview' `
+            -Subtitle 'Assessment de etiquetas de confidencialidad y sus directivas (solo lectura)' `
             -ClientName $ClientName -Sections $sections `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Etiquetas' -Value "$($labels.Count)"),
@@ -210,7 +210,7 @@ function Export-PurviewLabelReport {
                 $sheets['Auto-Etiquetado Detalle']    = $autoDetail
                 $sheets['Auto-Etiquetado Reglas']     = $autoRuleRows
             }
-            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Etiquetas de Sensibilidad' -Sheets $sheets
+            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Information Protection' -Sheets $sheets
         }
 
         [pscustomobject]@{

@@ -57,7 +57,7 @@ function Export-PurviewRmReport {
         $sections = New-PavRmSections -Data $Data
 
         $doc = New-PavHtmlDocument -Title 'Records Management — Microsoft Purview' `
-            -Subtitle 'Assessment de gestión de registros: file plan, retención por eventos y disposición (solo lectura)' `
+            -Subtitle 'Assessment de file plan, retención por eventos y disposición (solo lectura)' `
             -ClientName $ClientName -Sections $sections `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Descriptores' -Value "$($props.Count)"),

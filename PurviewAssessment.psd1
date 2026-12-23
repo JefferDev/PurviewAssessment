@@ -1,6 +1,6 @@
 @{
     RootModule           = 'PurviewAssessment.psm1'
-    ModuleVersion        = '1.10.12'
+    ModuleVersion        = '1.10.13'
     GUID                 = '63080730-0a23-4ba4-86c5-d531cc38cf92'
     Author               = 'Jefferson Castiblanco'
     CompanyName          = 'Jefferson Castiblanco'
@@ -51,7 +51,7 @@
             Tags         = @('Purview', 'Compliance', 'Assessment', 'DLP', 'MIP', 'IRM', 'ReadOnly', 'Report')
             ProjectUri   = 'https://github.com/jefferdev/PurviewAssessment'
             LicenseUri   = 'https://github.com/jefferdev/PurviewAssessment/blob/main/LICENSE'
-            ReleaseNotes = 'v1.10.12: nueva vista de reglas DLP (condiciones con sus operadores, acciones, avisos y alertas) y correccion de veredictos: fechas en equipos en espanol, configuracion del tenant de IRM, elementos de fabrica de RM y directivas DLP en simulacion.'
+            ReleaseNotes = 'v1.10.13: el informe DLP indica en que se diferencian las reglas de una directiva (instancias, confianza, tipos, severidad), nombre legible de Copilot y PAV-DLP-07 parcial cuando ya hay bloqueo en produccion.'
         }
 
         # Metadatos propios del modulo (consumidos por Assert-PavModule y el gate)

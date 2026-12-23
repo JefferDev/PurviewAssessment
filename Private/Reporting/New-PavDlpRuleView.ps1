@@ -421,6 +421,73 @@ function Get-PavDlpDetectText {
     return 'Otras condiciones'
 }
 
+function Get-PavDlpRuleDifference {
+<#
+.SYNOPSIS
+    Indica en qué se diferencian las reglas de una directiva: qué detectan y
+    con qué severidad. Vacío si no se aprecian diferencias.
+.DESCRIPTION
+    Compara por separado los tipos, las instancias, la confianza, las
+    etiquetas y el resto de condiciones, para no afirmar que 'solo cambia la
+    severidad' cuando también cambia el rango de instancias.
+.PARAMETER Rule
+    Reglas de Get-PurviewDlpData que pertenecen a la misma directiva.
+#>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][object[]]$Rule)
+
+    $lineas = { param($r, $n) @("$(Get-PavProp $r $n '')" -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    $nombre = { param($l) ($l -split '\s*\|')[0].Trim() }
+    $campo  = { param($l, $k) if ($l -match "$k\s*:\s*([^|\s]+)") { $Matches[1] } else { '' } }
+    $varia  = { param($valores) @($valores | Select-Object -Unique).Count -gt 1 }
+
+    # Un valor por regla en cada aspecto; el orden de los elementos no cuenta
+    $sits = { param($r, $extrae) (@(foreach ($c in 'SensitiveInfoTypes', 'ExceptIfSensitiveInfoTypes') { foreach ($l in (& $lineas $r $c)) { "$c>$(& $nombre $l)>$(& $extrae $l)" } }) | Sort-Object) -join "`n" }
+    $tipos = @($Rule | ForEach-Object { & $sits $_ { '' } })
+    $inst  = @($Rule | ForEach-Object { & $sits $_ { param($l)
+        $max = & $campo $l 'Maxcount'
+        "$(& $campo $l 'Mincount')-$(if ($max -ne '-1') { $max })" } })
+    $conf  = @($Rule | ForEach-Object { & $sits $_ { param($l) (& $campo $l 'Confidencelevel'), (& $campo $l 'Minconfidence'), (& $campo $l 'Maxconfidence') -join '-' } })
+    $etiq  = @($Rule | ForEach-Object { (& $lineas $_ 'SensitivityLabels' | Sort-Object) -join "`n" })
+
+    $mismosTipos = -not (& $varia $tipos)
+    $mismasEtiq  = -not (& $varia $etiq)
+    # Resto de condiciones, sin lo ya comparado ni el nombre que el
+    # administrador da a cada grupo
+    $resto = @($Rule | ForEach-Object {
+        $r = $_
+        if ("$(Get-PavProp $r 'AdvancedRuleRaw' '')") {
+            (@(foreach ($l in (& $lineas $r 'ConditionsTree')) {
+                if ($l -match '^\[[^\]]*\]\s*(.+)$') { if ($mismosTipos -and $mismasEtiq) { & $nombre $Matches[1] } }
+                else { $l -replace "^Grupo '.*' \(", 'Grupo (' }
+            }) | Sort-Object) -join "`n"
+        }
+        else {
+            (@(foreach ($p in $r.PSObject.Properties) {
+                $base = $p.Name -replace '^ExceptIf', ''
+                if ($base -in 'BlockAccess', 'BlockAccessScope' -or (Get-PavDlpConditionLabel $base) -eq $base) { continue }
+                if ("$($p.Value)" -notin '', 'No', 'False') { "$($p.Name)=$($p.Value)" }
+            }) | Sort-Object) -join "`n"
+        }
+    })
+
+    $d = @()
+    if (-not $mismosTipos) { $d += 'los tipos de información sensible' }
+    # Con tipos distintos, instancias y confianza no son comparables uno a uno:
+    # se comparan los valores que usa cada regla
+    if (-not $mismosTipos) {
+        $soloValor = { param($x) @($x | ForEach-Object { (@($_ -split "`n" | Where-Object { $_ } | ForEach-Object { ($_ -split '>')[-1] } | Select-Object -Unique) | Sort-Object) -join ',' }) }
+        $inst = & $soloValor $inst; $conf = & $soloValor $conf
+    }
+    if (& $varia $inst)  { $d += 'la cantidad de instancias' }
+    if (& $varia $conf)  { $d += 'el nivel de confianza' }
+    if (-not $mismasEtiq) { $d += 'las etiquetas' }
+    if (& $varia $resto) { $d += 'otras condiciones' }
+    if (& $varia @($Rule | ForEach-Object { "$(Get-PavProp $_ 'ReportSeverityLevel' '')" })) { $d += 'la severidad' }
+    return $d
+}
+
 function Get-PavDlpPolicyScope {
     # Ubicaciones de una directiva, en una línea
     [CmdletBinding()]
@@ -518,8 +585,11 @@ function New-PavDlpPolicyRulesHtml {
 
     $body = "<div class='pav-r-scope'><b>Dónde:</b> $(ConvertTo-PavHtml (Get-PavDlpPolicyScope $Policy))</div>"
     if ($n -gt 1 -and @($sum | ForEach-Object { "$($_.Effect)|$($_.ActionText)|$($_.NoticeText)|$($_.AlertText)" } | Select-Object -Unique).Count -eq 1) {
-        $extra = if (@($sum.Severity | Select-Object -Unique).Count -gt 1) { '; solo cambia la severidad' } else { '' }
-        $body += "<div class='pav-r-note'>Las $n reglas responden igual: mismas acciones y avisos$extra.</div>"
+        $dif = @(Get-PavDlpRuleDifference -Rule $Rule)
+        $extra = if ($dif.Count -eq 0) { ', y no se aprecian diferencias en lo que detectan' }
+                 elseif ($dif.Count -eq 1) { ". Solo $(if ($dif[0] -match '^(los|las|otras) ') { 'cambian' } else { 'cambia' }) $($dif[0])" }
+                 else { ". Cambian $(($dif | Select-Object -SkipLast 1) -join ', ') y $($dif[-1])" }
+        $body += "<div class='pav-r-note'>Las $n reglas responden igual: mismas acciones y avisos$(ConvertTo-PavHtml $extra).</div>"
     }
     if ($n -gt 1) {
         $filas = for ($i = 0; $i -lt $n; $i++) {

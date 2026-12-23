@@ -216,8 +216,8 @@ function Get-PurviewRmData {
             if ($tagFallidas -gt 0) { Set-PavTrace $trace 'Get-ComplianceTag' Partial "$tagFallidas etiqueta(s) sin procesar" }
             else { Set-PavTrace $trace 'Get-ComplianceTag' Ok }
             if ($tagFallidas -gt 0) { Write-PavLog -Level Warn -Message "  - $tagFallidas etiqueta(s) no pudieron procesarse; el resto del inventario continúa." }
-            $rmCount = @($allTags | Where-Object { $_.Scope -eq 'Gestión de registros' }).Count
-            Write-PavLog -Level Info -Message "  > Etiquetas: $(@($allTags).Count) en total | $rmCount del ámbito de gestión de registros | $(@($allTags).Count - $rmCount) de ciclo de vida"
+            $rmCount = @($allTags | Where-Object { $_.Scope -eq 'Records Management' }).Count
+            Write-PavLog -Level Info -Message "  > Etiquetas: $(@($allTags).Count) en total | $rmCount del ámbito de Records Management | $(@($allTags).Count - $rmCount) de Data Lifecycle Management"
         }
         catch {
             Set-PavTrace $trace 'Get-ComplianceTag' Failed $_.Exception.Message
@@ -267,7 +267,7 @@ function Get-PurviewRmData {
                     Mode       = ConvertTo-PavFriendlyMode ([string](Get-PavProp $pp 'Mode' '')) ([bool](Get-PavProp $pp 'IsSimulation' $false))
                     LabelsPublished = ($etq -join ' | ')
                     LabelCount = $etq.Count
-                    PublicaRegistros = ((@($etq | Where-Object { $n = $_; @($allTags | Where-Object { $_.Name -eq $n -and $_.Scope -eq 'Gestión de registros' }).Count -gt 0 }).Count) -gt 0)
+                    PublicaRegistros = ((@($etq | Where-Object { $n = $_; @($allTags | Where-Object { $_.Name -eq $n -and $_.Scope -eq 'Records Management' }).Count -gt 0 }).Count) -gt 0)
                     Exchange   = Get-PavLocationScope (Get-PavProp $pp 'ExchangeLocation' @())
                     SharePoint = Get-PavLocationScope (Get-PavProp $pp 'SharePointLocation' @())
                     OneDrive   = Get-PavLocationScope (Get-PavProp $pp 'OneDriveLocation' @())
@@ -328,8 +328,8 @@ function Get-PurviewRmData {
         FilePlanStructure  = $structure
         EventTypes         = @($eventTypes)
         Events             = @($events)
-        RetentionLabels    = @($allTags | Where-Object { $_.Scope -eq 'Gestión de registros' })
-        LifecycleLabels    = @($allTags | Where-Object { $_.Scope -ne 'Gestión de registros' })
+        RetentionLabels    = @($allTags | Where-Object { $_.Scope -eq 'Records Management' })
+        LifecycleLabels    = @($allTags | Where-Object { $_.Scope -ne 'Records Management' })
         PublishPolicies    = @($publishPolicies)
         RecordTags         = @($recordTags)
         AdaptiveScopes     = @($scopes)

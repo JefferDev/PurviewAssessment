@@ -95,7 +95,8 @@ function Resolve-PavDlpAppLocation {
     [OutputType([string])]
     param([Parameter(Position = 0)][AllowNull()][object]$Value)
 
-    $conocidas = @{ '470f2276-e011-4e9d-a6ec-20768be3a4b0' = 'Microsoft 365 Copilot' }
+    # El servicio devuelve el identificador o el nombre interno
+    $conocidas = @{ '470f2276-e011-4e9d-a6ec-20768be3a4b0' = 'Microsoft 365 Copilot'; 'Copilot.M365' = 'Microsoft 365 Copilot' }
     $quien = {
         param($lista)
         @(foreach ($i in @(ConvertFrom-PavJsonValue $lista)) {
@@ -112,6 +113,7 @@ function Resolve-PavDlpAppLocation {
         if ($null -eq $l -or $l -is [string]) { continue }
         $loc = "$(Get-PavProp $l 'Location' '')"
         $nom = "$(Get-PavProp $l 'LocationDisplayName' '')"
+        if ($conocidas.ContainsKey($nom)) { $nom = $conocidas[$nom] }
         if (-not $nom) { $nom = if ($conocidas.ContainsKey($loc)) { $conocidas[$loc] } elseif ($loc) { $loc } else { "$(Get-PavProp $l 'Workload' '')" } }
         if (-not $nom) { continue }
         $inc = & $quien (Get-PavProp $l 'Inclusions'); $exc = & $quien (Get-PavProp $l 'Exclusions')

@@ -295,8 +295,8 @@ function Get-PurviewDlmData {
     # por criterio estructural (nunca por nomenclatura): las etiquetas del
     # ámbito de registros y las directivas que las publican se excluyen de
     # este informe y se contabilizan aparte.
-    $tagsCiclo   = @(@($tags) | Where-Object { $_.Scope -ne 'Gestión de registros' })
-    $tagsRegistro = @(@($tags) | Where-Object { $_.Scope -eq 'Gestión de registros' })
+    $tagsCiclo   = @(@($tags) | Where-Object { $_.Scope -ne 'Records Management' })
+    $tagsRegistro = @(@($tags) | Where-Object { $_.Scope -eq 'Records Management' })
 
     # Directivas que publican alguna etiqueta del ámbito de registros
     $polRegistro = @()
@@ -320,7 +320,7 @@ function Get-PurviewDlmData {
     $locsCiclo     = @(@($locations) | Where-Object { $polRegistro -notcontains "$($_.PolicyName)" })
 
     if ($tagsRegistro.Count -gt 0 -or $polRegistro.Count -gt 0) {
-        Write-PavLog -Level Info -Message "  > Excluidos del ámbito de ciclo de vida: $($tagsRegistro.Count) etiqueta(s) y $($polRegistro.Count) directiva(s) de gestión de registros."
+        Write-PavLog -Level Info -Message "  > Excluidos del ámbito de Data Lifecycle Management: $($tagsRegistro.Count) etiqueta(s) y $($polRegistro.Count) directiva(s) de Records Management."
     }
 
     [pscustomobject]@{

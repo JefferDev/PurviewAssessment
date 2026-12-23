@@ -63,7 +63,7 @@ Describe 'Invoke-PurviewAssessment' {
                 $h | Should -Match "$(@($r.Evaluated).Count) de $(@($r.Workloads).Count)"   # stat global
                 $h | Should -Match 'Cedula CO'                              # SIT en consolidado
                 $h | Should -Match 'pav-card'                               # detalle completo: tarjetas
-                $h | Should -Match 'DLP (·|&#183;) '                                 # prefijo de pestañas
+                $h | Should -Match 'Data Loss Prevention (·|&#183;) '                                 # prefijo de pestañas
                 $h | Should -Match '>Etiquetas MIP<'                        # título Labels solicitado
                 $h | Should -Match 'Directivas - Etiquetas MIP'             # título directivas MIP
                 $h | Should -Match 'rx-cedula'                              # regex resuelta (detalle SIT)

@@ -468,3 +468,12 @@
 - Los filtros se conservan por pestaña y se combinan con el buscador.
 - Los Hallazgos de Records Management y Auditoría salen de los Excel y contadores de assessment; quedan solo en el informe de evaluación.
 - Ancho máximo de columna en Excel.
+
+## [1.10.13] - 2026-12-22
+### Corregido
+- **Aviso comparativo de reglas DLP.** Decía "solo cambia la severidad" aunque también cambiara el rango de instancias. Ahora compara tipos, instancias, confianza, etiquetas, otras condiciones y severidad, y nombra lo que varía.
+- **PAV-DLP-07** es parcial si al menos una directiva en producción bloquea. Antes daba "No implementado" por debajo del 50 % de las directivas, peor que cuando todo el bloqueo estaba en simulación.
+- La ubicación de Copilot se muestra como "Microsoft 365 Copilot" y no con su nombre interno.
+
+### Cambiado
+- Los productos se nombran siempre en inglés en títulos, dominios, pestañas, Excel y textos: Information Protection, Data Loss Prevention, Insider Risk Management, Communication Compliance, Data Lifecycle Management, Records Management, Audit, eDiscovery, Sensitive Information Types y AI Governance.

@@ -27,7 +27,7 @@ Instala la última Release en `CurrentUser`, verifica la huella, resuelve `Excha
 
 ```powershell
 $u = 'https://raw.githubusercontent.com/jefferdev/PurviewAssessment/main/Install-PurviewAssessment.ps1'
-& ([scriptblock]::Create((irm $u))) -Version 1.10.12 -Force
+& ([scriptblock]::Create((irm $u))) -Version 1.10.13 -Force
 ```
 
 ### Desde el repositorio clonado (desarrollo)
@@ -41,7 +41,7 @@ Import-Module ./PurviewAssessment/PurviewAssessment.psd1 -Force
 
 ```powershell
 Get-Module PurviewAssessment -ListAvailable | Select-Object Version, ModuleBase
-Import-Module PurviewAssessment -RequiredVersion 1.10.11   # fijar una versión anterior
+Import-Module PurviewAssessment -RequiredVersion 1.10.12   # fijar una versión anterior
 ```
 
 ## Uso rápido

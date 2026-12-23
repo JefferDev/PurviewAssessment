@@ -25,7 +25,7 @@ function New-PavEdsEmptyResult {
 function Test-PavCtrlEds01 {
     [CmdletBinding()] param([Parameter(Mandatory)][object]$Data, [Parameter()][hashtable]$Options = @{})
     $c = @($Data.Cases)
-    if ($c.Count -eq 0) { return New-PavEdsEmptyResult -Data $Data -Cmdlet 'Get-ComplianceCase' -Subject 'si existen casos de descubrimiento electrónico' }
+    if ($c.Count -eq 0) { return New-PavEdsEmptyResult -Data $Data -Cmdlet 'Get-ComplianceCase' -Subject 'si existen casos de eDiscovery' }
     $act = @($c | Where-Object { "$($_.Status)" -ne 'Closed' })
     return New-PavCtrlResult -Status Implemented -Evidence "$($c.Count) caso(s), $($act.Count) activo(s): $(($c | Select-Object -First 4 | ForEach-Object { "'$($_.Name)' [$($_.Status)]" }) -join ', ')."
 }
@@ -107,7 +107,7 @@ function Test-PavCtrlAiPorCarga {
         $gap = if ($Depende) { Get-PavCollectionGap $Data[$Carga] $Depende } else { '' }
         if ($gap) { return New-PavGapResult -Gap $gap -Subject "si algún elemento de $Carga $Descripcion" }
         if ($items.Count -eq 0) {
-            $origen = @{ DLP = 'prevención de pérdida de datos'; DLM = 'retención'; CC = 'cumplimiento de comunicaciones'; IRM = 'riesgo interno' }[$Carga]
+            $origen = @{ DLP = 'Data Loss Prevention'; DLM = 'retención'; CC = 'Communication Compliance'; IRM = 'Insider Risk Management' }[$Carga]
             return New-PavCtrlResult -Status NotImplemented -Evidence "No hay directivas de $origen en el tenant, por lo que ninguna $Descripcion."
         }
         return New-PavCtrlResult -Status NotImplemented -Evidence "Ninguno de los $($items.Count) elementos de $Carga $Descripcion."

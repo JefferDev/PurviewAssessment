@@ -233,7 +233,7 @@ function New-PavDlpSections {
 
         $sections = @(
             (New-PavHtmlSection -Source $Data -Id 'dlp-policies' -Title "$($TitlePrefix)Directivas" `
-                -Description 'Directivas de prevención de pérdida de datos y sus ubicaciones.' `
+                -Description 'Directivas de Data Loss Prevention y sus ubicaciones.' `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Directivas' -Value "$($policies.Count)"),
                     (New-PavStat -Label 'Habilitadas' -Value "$(@($policies | Where-Object Enabled).Count)"),
@@ -309,7 +309,7 @@ function New-PavIrmSections {
         $unhealthy = @($Data.Health | Where-Object HealthStatus -notin @('Healthy', 'Unknown')).Count
         $reales = @($policies | Where-Object { -not (Test-PavIrmTenantSetting $_) })
         $sections = @(New-PavHtmlSection -Source $Data -Id 'irm' -Title "$($TitlePrefix)Insider Risk Management" `
-            -Description 'Directivas de riesgo interno, trigger insights, indicadores y estado de salud.' `
+            -Description 'Directivas de Insider Risk Management, trigger insights, indicadores y estado de salud.' `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Directivas' -Value "$($reales.Count)"),
                 (New-PavStat -Label 'Habilitadas' -Value "$(@($reales | Where-Object { "$($_.Enabled)" -eq 'True' }).Count)"),
@@ -468,7 +468,7 @@ function New-PavDlmSections {
 
         $sections = @(
             (New-PavHtmlSection -Source $Data -Id 'dlm-policies' -Title "$($TitlePrefix)Directivas" `
-                -Description $("Directivas del ámbito de ciclo de vida de los datos." + $(if (@(Get-PavProp $Data 'RecordsScopePolicies' @()).Count -gt 0) { " Se excluyen $(@(Get-PavProp $Data 'RecordsScopePolicies' @()).Count) directiva(s) que publican etiquetas de gestión de registros." } else { '' })) `
+                -Description $("Directivas del ámbito de Data Lifecycle Management." + $(if (@(Get-PavProp $Data 'RecordsScopePolicies' @()).Count -gt 0) { " Se excluyen $(@(Get-PavProp $Data 'RecordsScopePolicies' @()).Count) directiva(s) que publican etiquetas de Records Management." } else { '' })) `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Directivas' -Value "$($policies.Count)"),
                     (New-PavStat -Label 'Adaptativas' -Value "$(@($policies | Where-Object { "$($_.IsAdaptivePolicy)" -eq 'True' }).Count)")
@@ -478,7 +478,7 @@ function New-PavDlmSections {
                 -StatsHtml (New-PavStatGroup -Stats ((New-PavStat -Label 'Reglas' -Value "$($rules.Count)"))) `
                 -ContentHtml ($ruleCards -join "`n")),
             (New-PavHtmlSection -Source $Data -Id 'dlm-tags' -Title "$($TitlePrefix)Etiquetas de retención" `
-                -Description $("Etiquetas de retención por tiempo." + $(if (@(Get-PavProp $Data 'RecordsScopeTags' @()).Count -gt 0) { " Se excluyen $(@(Get-PavProp $Data 'RecordsScopeTags' @()).Count) etiqueta(s) del ámbito de gestión de registros." } else { '' })) `
+                -Description $("Etiquetas de retención por tiempo." + $(if (@(Get-PavProp $Data 'RecordsScopeTags' @()).Count -gt 0) { " Se excluyen $(@(Get-PavProp $Data 'RecordsScopeTags' @()).Count) etiqueta(s) del ámbito de Records Management." } else { '' })) `
                 -StatsHtml (New-PavStatGroup -Stats (
                     (New-PavStat -Label 'Etiquetas' -Value "$($tags.Count)"),
                     (New-PavStat -Label 'Records' -Value "$(@($tags | Where-Object LabelCategory -ne 'Standard Label').Count)"),
@@ -676,7 +676,7 @@ function New-PavRmSections {
             New-PavHtmlCard -Title $t.Name -Subtitle $t.RetentionAction -BadgesHtml $badges -BodyHtml (New-PavPropList -Properties $p)
         }
         $sections += (New-PavHtmlSection -Source $Data -Id 'rm-labels' -Title "$($TitlePrefix)Etiquetas de retención" `
-            -Description $("Etiquetas del ámbito de gestión de registros: incorporadas al plan de archivos, con revisión de disposición, declaradas como registro o con retención basada en evento." + $(if (@(Get-PavProp $Data 'LifecycleLabels' @()).Count -gt 0) { " Otras $(@(Get-PavProp $Data 'LifecycleLabels' @()).Count) etiqueta(s) conservan por tiempo y corresponden al ciclo de vida de los datos (DLM)." } else { '' })) `
+            -Description $("Etiquetas del ámbito de Records Management: incorporadas al plan de archivos, con revisión de disposición, declaradas como registro o con retención basada en evento." + $(if (@(Get-PavProp $Data 'LifecycleLabels' @()).Count -gt 0) { " Otras $(@(Get-PavProp $Data 'LifecycleLabels' @()).Count) etiqueta(s) conservan por tiempo y corresponden a Data Lifecycle Management." } else { '' })) `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Etiquetas' -Value "$($retLabels.Count)"),
                 (New-PavStat -Label 'Declaradas registro' -Value "$(@($retLabels | Where-Object { "$($_.IsRecordLabel)" -eq 'True' }).Count)"),
@@ -705,7 +705,7 @@ function New-PavRmSections {
             New-PavHtmlCard -Title $pp.Name -Subtitle $pp.PolicyType -BadgesHtml $badges -BodyHtml (New-PavPropList -Properties $p)
         }
         $sections += (New-PavHtmlSection -Source $Data -Id 'rm-publish' -Title "$($TitlePrefix)Directivas de publicación" `
-            -Description $(if ($conRegistros.Count -gt 0) { "Directivas que publican etiquetas del ámbito de gestión de registros. Otras $($todasPub.Count - $conRegistros.Count) directiva(s) de retención corresponden al ciclo de vida de los datos." } else { 'Directivas de retención del tenant y ubicaciones que alcanzan. No fue posible determinar cuáles publican etiquetas del ámbito de registros, por lo que se listan todas.' }) `
+            -Description $(if ($conRegistros.Count -gt 0) { "Directivas que publican etiquetas del ámbito de Records Management. Otras $($todasPub.Count - $conRegistros.Count) directiva(s) de retención corresponden a Data Lifecycle Management." } else { 'Directivas de retención del tenant y ubicaciones que alcanzan. No fue posible determinar cuáles publican etiquetas del ámbito de registros, por lo que se listan todas.' }) `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Directivas' -Value "$($pubPols.Count)"),
                 (New-PavStat -Label 'Habilitadas' -Value "$(@($pubPols | Where-Object { "$($_.Enabled)" -eq 'True' }).Count)"),
@@ -870,7 +870,7 @@ function New-PavEdsSections {
             New-PavHtmlCard -Title $c.Name -Subtitle $c.Description -BadgesHtml $b -BodyHtml $body
         }
         $sections += (New-PavHtmlSection -Source $Data -Id 'eds-cases' -Title "$($TitlePrefix)Casos" `
-            -Description 'Casos de descubrimiento electrónico y sus retenciones legales.' `
+            -Description 'Casos de eDiscovery y sus retenciones legales.' `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Casos' -Value "$($cases.Count)"),
                 (New-PavStat -Label 'Activos' -Value "$(@($cases | Where-Object Status -ne 'Closed').Count)"),

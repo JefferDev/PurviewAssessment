@@ -51,7 +51,7 @@ function Export-PurviewIrmReport {
         $sections = New-PavIrmSections -Data $Data
 
         $doc = New-PavHtmlDocument -Title 'Insider Risk Management — Microsoft Purview' `
-            -Subtitle 'Assessment de riesgo interno (solo lectura)' -ClientName $ClientName -Sections $sections
+            -Subtitle 'Assessment de directivas, indicadores y estado de salud (solo lectura)' -ClientName $ClientName -Sections $sections
         $doc | Set-Content -Path $htmlPath -Encoding UTF8
         Write-PavLog -Level Success -Message "Informe HTML: $htmlPath"
 

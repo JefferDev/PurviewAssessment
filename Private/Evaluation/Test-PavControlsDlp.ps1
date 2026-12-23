@@ -351,8 +351,9 @@ function Test-PavCtrlDlp07 {
 
     $pct = [math]::Round(($cubiertas.Count / $porDirectiva.Count) * 100)
     $listaSin = ($sinCubrir | Select-Object -First 6 | ForEach-Object { "'$($_.Name)'" }) -join ', '
-    $status = if ($pct -ge 50) { 'PartiallyImplemented' } else { 'NotImplemented' }
-    return New-PavCtrlResult -Status $status -Evidence "$($cubiertas.Count) de $($porDirectiva.Count) directivas con reglas activas ($pct%) aplican bloqueo en algún escalón; $($conBloqueo.Count) de $($rules.Count) reglas lo aplican. Ejemplos con bloqueo: $ejemplos. Directivas sin bloqueo efectivo: $listaSin.$notaSim"
+    # Con al menos un bloqueo en producción el control existe, aunque sea poco:
+    # 'NotImplemented' queda para cuando no hay ninguno
+    return New-PavCtrlResult -Status PartiallyImplemented -Evidence "$($cubiertas.Count) de $($porDirectiva.Count) directivas con reglas activas ($pct%) aplican bloqueo en algún escalón; $($conBloqueo.Count) de $($rules.Count) reglas lo aplican. Ejemplos con bloqueo: $ejemplos. Directivas sin bloqueo efectivo: $listaSin.$notaSim"
 }
 
 function Test-PavCtrlDlp08 {

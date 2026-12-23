@@ -51,7 +51,7 @@ function Export-PurviewAuditReport {
         Write-PavLog -Level Step -Message 'Generando informe HTML de auditoría...'
         $sections = New-PavAuditSections -Data $Data
 
-        $doc = New-PavHtmlDocument -Title 'Auditoría — Microsoft Purview' `
+        $doc = New-PavHtmlDocument -Title 'Audit — Microsoft Purview' `
             -Subtitle 'Assessment del registro de auditoría unificada y sus directivas de retención (solo lectura)' `
             -ClientName $ClientName -Sections $sections `
             -StatsHtml (New-PavStatGroup -Stats (
@@ -84,7 +84,7 @@ function Export-PurviewAuditReport {
                     OperationCount, UserIds, UserCount, AppliesToAll, Mode, Workload, DistributionStatus,
                     DistributionSyncStatus, CreatedBy, LastModifiedBy, CreatedUtc, LastModifiedUtc, Guid)
             }
-            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Auditoria' -Sheets $sheets
+            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Audit' -Sheets $sheets
         }
 
         [pscustomobject]@{

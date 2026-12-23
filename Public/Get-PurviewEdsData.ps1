@@ -1,7 +1,7 @@
 function Get-PurviewEdsData {
 <#
 .SYNOPSIS
-    Recolecta la configuración de descubrimiento electrónico (eDiscovery)
+    Recolecta la configuración de eDiscovery
     de Microsoft Purview: casos, retenciones legales y búsquedas.
 .DESCRIPTION
     Cada bloque se recolecta de forma tolerante: si la sesión no expone un

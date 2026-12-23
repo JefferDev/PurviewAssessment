@@ -42,7 +42,7 @@ function Export-PurviewEdsReport {
         Write-PavLog -Level Step -Message 'Generando informe HTML de eDiscovery...'
         $sections = New-PavEdsSections -Data $Data
         $doc = New-PavHtmlDocument -Title 'eDiscovery — Microsoft Purview' `
-            -Subtitle 'Assessment de descubrimiento electrónico: casos, retenciones legales y búsquedas (solo lectura)' `
+            -Subtitle 'Assessment de casos, retenciones legales y búsquedas (solo lectura)' `
             -ClientName $ClientName -Sections $sections `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Casos' -Value "$(@($Data.Cases).Count)"),

@@ -65,8 +65,8 @@ function Export-PurviewDlpReport {
 
         $sections = New-PavDlpSections -Data $Data
 
-        $doc = New-PavHtmlDocument -Title 'DLP — Microsoft Purview' `
-            -Subtitle 'Assessment de prevención de pérdida de datos (solo lectura)' `
+        $doc = New-PavHtmlDocument -Title 'Data Loss Prevention — Microsoft Purview' `
+            -Subtitle 'Assessment de directivas y reglas DLP (solo lectura)' `
             -ClientName $ClientName -Sections $sections `
             -StatsHtml (New-PavStatGroup -Stats (
                 (New-PavStat -Label 'Directivas' -Value "$($policies.Count)"),
@@ -220,7 +220,7 @@ function Export-PurviewDlpReport {
                 [pscustomobject]@{ Campo = 'Vacio';    Descripcion = 'Celda vacia = condicion/accion no configurada en la regla.' }
             )
 
-            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Reporte DLP' -Sheets ([ordered]@{
+            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Data Loss Prevention' -Sheets ([ordered]@{
                 'Resumen Ejecutivo'    = $resumen
                 'Directivas DLP'       = $shPolicies
                 'Reglas - Resumen'     = @(Get-PavDlpRuleSheet -Data $Data)

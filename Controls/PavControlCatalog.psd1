@@ -6,15 +6,15 @@
 # identificadores y criterios son propios del módulo.
 #
 # Esquema de identificador: PAV-<DOMINIO>-<NN>
-#   MIP  Etiquetas de confidencialidad e Information Protection
-#   DLP  Prevención de pérdida de datos
-#   RM   Gestión de registros
-#   DLM  Ciclo de vida de los datos (retención)
-#   CC   Cumplimiento de comunicaciones
-#   IRM  Gestión de riesgo interno
-#   AUD  Auditoría
-#   EDS  Descubrimiento electrónico
-#   AI   Gobierno de inteligencia artificial
+#   MIP  Information Protection
+#   DLP  Data Loss Prevention
+#   RM   Records Management
+#   DLM  Data Lifecycle Management
+#   CC   Communication Compliance
+#   IRM  Insider Risk Management
+#   AUD  Audit
+#   EDS  eDiscovery
+#   AI   AI Governance
 #
 # Campos por control:
 #   Id             Identificador estable. No se reutiliza si un control se retira.
@@ -37,15 +37,15 @@
     Updated        = '2026-08-15'
 
     Domains = @(
-        @{ Code = 'MIP'; Name = 'Etiquetas MIP';            Order = 1 }
-        @{ Code = 'DLP'; Name = 'Prevención de pérdida de datos'; Order = 2 }
-        @{ Code = 'RM';  Name = 'Gestión de registros';     Order = 3 }
-        @{ Code = 'DLM'; Name = 'Ciclo de vida de datos';   Order = 4 }
-        @{ Code = 'CC';  Name = 'Cumplimiento de comunicaciones'; Order = 5 }
-        @{ Code = 'IRM'; Name = 'Riesgo interno';           Order = 6 }
-        @{ Code = 'AUD'; Name = 'Auditoría';                Order = 7 }
-        @{ Code = 'EDS'; Name = 'Descubrimiento electrónico'; Order = 8 }
-        @{ Code = 'AI';  Name = 'Gobierno de IA';           Order = 9 }
+        @{ Code = 'MIP'; Name = 'Information Protection';   Order = 1 }
+        @{ Code = 'DLP'; Name = 'Data Loss Prevention';     Order = 2 }
+        @{ Code = 'RM';  Name = 'Records Management';       Order = 3 }
+        @{ Code = 'DLM'; Name = 'Data Lifecycle Management'; Order = 4 }
+        @{ Code = 'CC';  Name = 'Communication Compliance'; Order = 5 }
+        @{ Code = 'IRM'; Name = 'Insider Risk Management';  Order = 6 }
+        @{ Code = 'AUD'; Name = 'Audit';                    Order = 7 }
+        @{ Code = 'EDS'; Name = 'eDiscovery';               Order = 8 }
+        @{ Code = 'AI';  Name = 'AI Governance';            Order = 9 }
     )
 
     Controls = @(
@@ -577,7 +577,7 @@
         # ── Cumplimiento de comunicaciones ────────────────────────────────────
 
         @{ Id='PAV-CC-01'; Domain='CC'
-           Title='Existen directivas de cumplimiento de comunicaciones activas'
+           Title='Existen directivas de Communication Compliance activas'
            Rationale='Sin directivas, ninguna comunicación se analiza en busca de conducta indebida, fuga de información o incumplimiento regulatorio.'
            BusinessImpact='La organización no detecta comunicaciones inapropiadas ni puede acreditar supervisión ante un regulador que la exija.'
            Severity='Alta'; Type='Technical'; Evaluator='Test-PavCtrlCc01'; Workload='CC'
@@ -635,7 +635,7 @@
         # ── Riesgo interno ────────────────────────────────────────────────────
 
         @{ Id='PAV-IRM-01'; Domain='IRM'
-           Title='Existen directivas de riesgo interno habilitadas'
+           Title='Existen directivas de Insider Risk Management habilitadas'
            Rationale='La detección de riesgo interno cubre el vector que los controles perimetrales no alcanzan: el usuario legítimo.'
            BusinessImpact='La exfiltración por parte de personal con acceso autorizado no se detecta.'
            Severity='Alta'; Type='Technical'; Evaluator='Test-PavCtrlIrm01'; Workload='IRM'
@@ -730,7 +730,7 @@
         # ── Descubrimiento electrónico ────────────────────────────────────────
 
         @{ Id='PAV-EDS-01'; Domain='EDS'
-           Title='Existe capacidad de descubrimiento electrónico en uso'
+           Title='Existe capacidad de eDiscovery en uso'
            Rationale='La existencia de casos demuestra que la capacidad está operativa y no solo licenciada.'
            BusinessImpact='Ante un requerimiento legal, la organización improvisa el proceso de recolección sin experiencia previa.'
            Severity='Alta'; Type='Technical'; Evaluator='Test-PavCtrlEds01'; Workload='EDS'
@@ -774,7 +774,7 @@
            Frameworks=@('ISO/IEC 42001', 'ISO/IEC 27001 A.5.12'); License='E5' }
 
         @{ Id='PAV-AI-02'; Domain='AI'
-           Title='Existen directivas de prevención de pérdida de datos dirigidas a la IA'
+           Title='Existen directivas de Data Loss Prevention dirigidas a la IA'
            Rationale='El envío de información sensible en una petición al asistente es una vía de salida que las directivas convencionales no cubren.'
            BusinessImpact='Los usuarios trasladan datos regulados a la IA sin control ni registro.'
            Severity='Alta'; Type='Technical'; Evaluator='Test-PavCtrlAi02'; Workload='MULTI'
@@ -788,14 +788,14 @@
            Frameworks=@('ISO/IEC 42001'); License='E5' }
 
         @{ Id='PAV-AI-04'; Domain='AI'
-           Title='El uso de la IA está supervisado por cumplimiento de comunicaciones'
+           Title='El uso de la IA está supervisado por Communication Compliance'
            Rationale='La interacción con el asistente es un canal más de comunicación y debe supervisarse como tal.'
            BusinessImpact='El uso indebido del asistente no se detecta ni se puede acreditar.'
            Severity='Media'; Type='Technical'; Evaluator='Test-PavCtrlAi04'; Workload='MULTI'
            Frameworks=@('ISO/IEC 42001'); License='E5' }
 
         @{ Id='PAV-AI-05'; Domain='AI'
-           Title='El riesgo interno contempla el uso indebido de la IA'
+           Title='Insider Risk Management contempla el uso indebido de la IA'
            Rationale='La IA facilita agregar y extraer información a gran velocidad, un vector propio de exfiltración.'
            BusinessImpact='La extracción masiva mediante el asistente no genera señal de riesgo.'
            Severity='Media'; Type='Technical'; Evaluator='Test-PavCtrlAi05'; Workload='MULTI'
@@ -809,7 +809,7 @@
            Frameworks=@('ISO/IEC 42001', 'NIST SP 800-53 AU-2'); License='E5' }
 
         @{ Id='PAV-AI-07'; Domain='AI'
-           Title='El contenido generado por la IA es localizable para descubrimiento electrónico'
+           Title='El contenido generado por la IA es localizable con eDiscovery'
            Rationale='Lo que no puede buscarse ni preservarse no puede aportarse en un procedimiento legal.'
            BusinessImpact='El contenido de la IA queda fuera del alcance de cualquier requerimiento, con riesgo de entrega incompleta.'
            Severity='Media'; Type='Technical'; Evaluator='Test-PavCtrlAi07'; Workload='MULTI'

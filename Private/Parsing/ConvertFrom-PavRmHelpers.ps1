@@ -258,7 +258,7 @@ function Get-PavLabelScope {
     IsRecordLabel en False (la declaración de registro es un atributo
     adicional, no el criterio de pertenencia).
 
-    Se considera de gestión de registros la etiqueta que cumple alguno de:
+    Se considera de Records Management la etiqueta que cumple alguno de:
       - Declara el contenido como registro (IsRecordLabel o Regulatory).
       - Tiene descriptores de plan de archivos asignados.
       - Tiene revisión de disposición (IsReviewTag o etapas de revisión).
@@ -289,7 +289,7 @@ function Get-PavLabelScope {
 
     $esRm = $motivos.Count -gt 0
     [pscustomobject]@{
-        Scope   = if ($esRm) { 'Gestión de registros' } else { 'Ciclo de vida (DLM)' }
+        Scope   = if ($esRm) { 'Records Management' } else { 'Data Lifecycle Management' }
         Reasons = ($motivos -join '; ')
         IsRecordsManagement = $esRm
     }

@@ -49,8 +49,8 @@ function Export-PurviewSitReport {
 
         $sections = New-PavSitSections -Data $Data
 
-        $doc = New-PavHtmlDocument -Title 'SITs Personalizados — Microsoft Purview' `
-            -Subtitle 'Tipos de información sensible del RulePackage (solo lectura)' -ClientName $ClientName -Sections $sections
+        $doc = New-PavHtmlDocument -Title 'Sensitive Information Types — Microsoft Purview' `
+            -Subtitle 'Tipos personalizados del RulePackage (solo lectura)' -ClientName $ClientName -Sections $sections
         $doc | Set-Content -Path $htmlPath -Encoding UTF8
         Write-PavLog -Level Success -Message "Informe HTML: $htmlPath"
 
@@ -94,7 +94,7 @@ function Export-PurviewSitReport {
             $sheets['Patrones'] = $patRows
             $sheets['Regex']    = $regexRows
             $sheets['Keywords'] = $kwRows
-            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - SITs Personalizados' -Sheets $sheets
+            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Sensitive Information Types' -Sheets $sheets
         }
 
         [pscustomobject]@{ PSTypeName = 'PurviewAssessment.ReportResult'

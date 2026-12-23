@@ -115,7 +115,7 @@ Describe 'Informe DLP completo' {
             $d.Rules[0].EndpointDlpRestrictions | Should -Match 'groupId=g-77'
             $h = [System.Net.WebUtility]::HtmlDecode((New-PavDlpSections -Data $d)[1].Html)
             $h.IndexOf('Zeta-Low') | Should -BeLessThan $h.IndexOf('Copilot-Low')
-            $h | Should -Match 'Las 2 reglas responden igual.*solo cambia la severidad'
+            $h | Should -Match 'Las 2 reglas responden igual.*Solo cambia la severidad\.'
             $h | Should -Match 'Detecta y avisa<'
             $h | Should -Match 'Detecta y avisaría<'
             $h | Should -Match 'data-modo="sim"'
@@ -220,6 +220,58 @@ Describe 'Los hallazgos solo están en el informe de evaluación' {
     It 'ningún exportador de assessment los escribe' {
         foreach ($f in 'Export-PurviewRmReport', 'Export-PurviewAuditReport', 'Invoke-PurviewAssessment') {
             Get-Content (Join-Path $ModuleRoot "Public/$f.ps1") -Raw | Should -Not -MatchExactly 'Hallazgos' -Because $f
+        }
+    }
+}
+
+Describe 'En qué se diferencian las reglas de una directiva' {
+    It '<Caso>' -ForEach @(
+        @{ Caso = 'instancias y severidad'; A = 'S | Mincount:1 | Maxcount:20 | Confidencelevel:High'; B = 'S | Mincount:21 | Maxcount:49 | Confidencelevel:High'; SA = 'Low'; SB = 'High'; E = 'la cantidad de instancias|la severidad' }
+        @{ Caso = 'solo instancias';        A = 'S | Mincount:1 | Confidencelevel:High';  B = 'S | Mincount:9 | Confidencelevel:High';   SA = 'Low'; SB = 'Low';  E = 'la cantidad de instancias' }
+        @{ Caso = 'solo confianza';         A = 'S | Mincount:1 | Confidencelevel:High';  B = 'S | Mincount:1 | Confidencelevel:Low';    SA = 'Low'; SB = 'Low';  E = 'el nivel de confianza' }
+        @{ Caso = 'tipos';                  A = 'S | Mincount:1 | Confidencelevel:High';  B = 'T | Mincount:1 | Confidencelevel:High';   SA = 'Low'; SB = 'Low';  E = 'los tipos de información sensible' }
+        @{ Caso = 'solo severidad';         A = 'S | Mincount:1';                         B = 'S | Mincount:1';                          SA = 'Low'; SB = 'High'; E = 'la severidad' }
+        @{ Caso = 'sin máximo es igual que -1'; A = 'S | Mincount:1';                     B = 'S | Mincount:1 | Maxcount:-1';            SA = 'Low'; SB = 'Low';  E = '' }
+        @{ Caso = 'el orden no cuenta';     A = "S | Mincount:1`nT | Mincount:1";         B = "T | Mincount:1`nS | Mincount:1";          SA = 'Low'; SB = 'Low';  E = '' }
+    ) {
+        InModuleScope PurviewAssessment -Parameters @{ A = $A; B = $B; SA = $SA; SB = $SB; E = $E } {
+            param($A, $B, $SA, $SB, $E)
+            $mk = { param($n, $x, $s, $raw) [pscustomobject]@{ RuleName = $n; SensitiveInfoTypes = $x; SensitivityLabels = ''; ReportSeverityLevel = $s; AdvancedRuleRaw = $raw
+                ConditionsTree = $(if ($raw) { "AND:`n  ContentContainsSensitiveInformation:`n      Grupo 'G_$n' (OR):`n" + ((@($x -split "`n") | ForEach-Object { "      [G_$n] $_" }) -join "`n") } else { '' }) } }
+            foreach ($raw in '', '{}') {
+                (@(Get-PavDlpRuleDifference -Rule (& $mk 'a' $A $SA $raw), (& $mk 'b' $B $SB $raw)) -join '|') | Should -Be $E
+            }
+        }
+    }
+    It 'detecta una condición o un operador distinto' {
+        InModuleScope PurviewAssessment {
+            $mk = { param($dom, $op) [pscustomobject]@{ SensitiveInfoTypes = 'S | Mincount:1'; ReportSeverityLevel = 'Low'; SenderDomainIs = $dom; AdvancedRuleRaw = $(if ($op) { '{}' } else { '' }); ConditionsTree = $(if ($op) { "Grupo 'x' ($op):`n[x] S | Mincount:1" } else { '' }) } }
+            Get-PavDlpRuleDifference -Rule (& $mk 'a.com'), (& $mk 'b.com')       | Should -Be 'otras condiciones'
+            Get-PavDlpRuleDifference -Rule (& $mk '' 'OR'), (& $mk '' 'AND')      | Should -Be 'otras condiciones'
+        }
+    }
+    It 'nombra Copilot aunque llegue con su nombre interno' {
+        InModuleScope PurviewAssessment {
+            Resolve-PavDlpAppLocation '[{"Workload":"Applications","Location":"x","LocationDisplayName":"Copilot.M365"}]' | Should -Be 'Microsoft 365 Copilot'
+            Resolve-PavDlpAppLocation '[{"Workload":"Applications","Location":"Copilot.M365"}]' | Should -Be 'Microsoft 365 Copilot'
+        }
+    }
+    It 'PAV-DLP-07 es parcial con un solo bloqueo en producción entre varias directivas' {
+        InModuleScope PurviewAssessment { Mock Write-PavLog { } }
+        $d = [pscustomobject]@{ Policies = @(1..4 | ForEach-Object { [pscustomobject]@{ Name = "P$_"; Enabled = $true; Mode = 'Enable' } })
+            Rules = @(1..4 | ForEach-Object { [pscustomobject]@{ PolicyName = "P$_"; RuleName = "R$_"; Disabled = 'No'; HasBlockingAction = $(if ($_ -eq 1) { 'Sí' } else { 'No' }) } }) }
+        (Get-Veredicto @{ DLP = $d } 'PAV-DLP-07').Status | Should -Be 'PartiallyImplemented'
+        $d.Rules[0].HasBlockingAction = 'No'
+        (Get-Veredicto @{ DLP = $d } 'PAV-DLP-07').Status | Should -Be 'NotImplemented'
+    }
+}
+
+Describe 'Los productos se nombran en inglés' {
+    It 'ni el catálogo ni los informes usan el nombre traducido' {
+        $es = 'Prevención de pérdida de datos|Gestión de registros|Cumplimiento de comunicaciones|directivas de riesgo interno|Descubrimiento electrónico|Gobierno de IA'
+        foreach ($f in Get-ChildItem (Join-Path $ModuleRoot 'Public'), (Join-Path $ModuleRoot 'Private'), (Join-Path $ModuleRoot 'Controls') -Recurse -File -Include *.ps1, *.psd1) {
+            $txt = (Get-Content $f.FullName -Raw) -replace '(?s)<#.*?#>', '' -replace '(?m)^\s*#.*$', ''
+            $txt | Should -Not -Match $es -Because $f.Name
         }
     }
 }

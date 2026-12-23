@@ -55,7 +55,7 @@ function Export-PurviewCcReport {
         $sections = New-PavCcSections -Data $Data
 
         $doc = New-PavHtmlDocument -Title 'Communication Compliance — Microsoft Purview' `
-            -Subtitle 'Assessment de cumplimiento de comunicaciones (solo lectura)' -ClientName $ClientName -Sections $sections
+            -Subtitle 'Assessment de directivas y reglas de supervisión (solo lectura)' -ClientName $ClientName -Sections $sections
         $doc | Set-Content -Path $htmlPath -Encoding UTF8
         Write-PavLog -Level Success -Message "Informe HTML: $htmlPath"
 

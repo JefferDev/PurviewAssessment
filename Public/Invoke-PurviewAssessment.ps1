@@ -187,7 +187,7 @@ function Invoke-PurviewAssessment {
 
     # ── FASE 3: consolidado ejecutivo ─────────────────────────────────────────
     $ts = Get-Date -Format 'yyyy-MM-dd_HH-mm'
-    $titles = @{ MIP = 'Etiquetas MIP'; DLP = 'DLP'; IRM = 'Insider Risk'; CC = 'Comm. Compliance'; DLM = 'Retención (DLM)'; RM = 'Records Management'; AUDIT = 'Auditoría'; EDS = 'eDiscovery'; SIT = 'SITs personalizados' }
+    $titles = @{ MIP = 'Information Protection'; DLP = 'Data Loss Prevention'; IRM = 'Insider Risk Management'; CC = 'Communication Compliance'; DLM = 'Data Lifecycle Management'; RM = 'Records Management'; AUDIT = 'Audit'; EDS = 'eDiscovery'; SIT = 'Sensitive Information Types' }
 
     $sections = @(foreach ($w in $resolved) {
         $d = $data[$w]
@@ -213,6 +213,12 @@ function Invoke-PurviewAssessment {
             'SIT'    { New-PavSitSections   -Data $d -TitlePrefix $prefix }
         }
     })
+    # 'eDiscovery · eDiscovery' cuando la sección ya lleva el nombre del producto
+    foreach ($s in $sections) {
+        foreach ($n in $titles.Values) {
+            if ($s.Title -eq "$n · $n") { $s.Title = $n; $s.Html = $s.Html.Replace("<h2>$(ConvertTo-PavHtml "$n · $n")</h2>", "<h2>$(ConvertTo-PavHtml $n)</h2>") }
+        }
+    }
 
     $evaluated = @($resolved | Where-Object { $null -ne $data[$_] })
     $consolidatedHtml = Join-Path $OutputPath "PurviewAssessment_Consolidado_$ts.html"

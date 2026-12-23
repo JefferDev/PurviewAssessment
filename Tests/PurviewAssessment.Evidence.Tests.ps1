@@ -258,11 +258,11 @@ Describe 'DLP: reglas y directivas' {
             $r.Evidence | Should -Match 'Vieja'
         }
     }
-    It 'cumplimiento de comunicaciones: distingue deshabilitadas de inexistentes' {
+    It 'Communication Compliance: distingue deshabilitadas de inexistentes' {
         $d = [pscustomobject]@{ Policies = @(); Rules = @(); Inventory = @([pscustomobject]@{ Name = 'CC vieja'; Enabled = $false }) }
         (Get-Veredicto @{ CC = $d } 'PAV-CC-01').Evidence | Should -Match 'deshabilitadas.*CC vieja'
     }
-    It 'cumplimiento de comunicaciones: sin las reglas no niega canales supervisados' {
+    It 'Communication Compliance: sin las reglas no niega canales supervisados' {
         $d = [pscustomobject]@{ Rules = @(); Collection = @(New-Traza 'Get-SupervisoryReviewRule' 'Failed' 'x')
             Policies = @([pscustomobject]@{ Name = 'C'; Enabled = $true; Workloads = ''; PolicyStatus = 'Active'; RulesCount = 0; Reviewers = 'a' }) }
         foreach ($id in 'PAV-CC-02', 'PAV-CC-03', 'PAV-AI-04') { (Get-Veredicto @{ CC = $d } $id).Status | Should -Be 'RequiresValidation' -Because $id }

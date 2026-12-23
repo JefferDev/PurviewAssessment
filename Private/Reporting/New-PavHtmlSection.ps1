@@ -26,7 +26,7 @@ function New-PavHtmlSection {
     [pscustomobject] PSTypeName 'PurviewAssessment.HtmlSection' con
     Id, Title y Html — el formato que consume New-PavHtmlDocument.
 .EXAMPLE
-    New-PavHtmlSection -Id 'dlp' -Title 'Prevención de pérdida de datos (DLP)' -ContentHtml $cards
+    New-PavHtmlSection -Id 'dlp' -Title 'Data Loss Prevention' -ContentHtml $cards
 #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]

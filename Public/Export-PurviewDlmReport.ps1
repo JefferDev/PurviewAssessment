@@ -50,8 +50,8 @@ function Export-PurviewDlmReport {
 
         $sections = New-PavDlmSections -Data $Data
 
-        $doc = New-PavHtmlDocument -Title 'Retención (DLM) — Microsoft Purview' `
-            -Subtitle 'Assessment de gestión del ciclo de vida de los datos (solo lectura)' -ClientName $ClientName -Sections $sections
+        $doc = New-PavHtmlDocument -Title 'Data Lifecycle Management — Microsoft Purview' `
+            -Subtitle 'Assessment de directivas y etiquetas de retención (solo lectura)' -ClientName $ClientName -Sections $sections
         $doc | Set-Content -Path $htmlPath -Encoding UTF8
         Write-PavLog -Level Success -Message "Informe HTML: $htmlPath"
 
@@ -64,7 +64,7 @@ function Export-PurviewDlmReport {
                         'Valor' = if ($null -eq $prop.Value) { '' } else { "$($prop.Value)" } }
                 }
             }
-            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Retencion (DLM)' -Sheets ([ordered]@{
+            $excelPath = Export-PavExcelWorkbook -Path $xlsxPath -Title 'Microsoft Purview - Data Lifecycle Management' -Sheets ([ordered]@{
                 'Resumen Directivas' = @($policies | Select-Object * -ExcludeProperty PSTypeName)
                 'Ubicaciones'        = @($Data.PolicyLocations)
                 'Reglas'             = @($rules | Select-Object * -ExcludeProperty PSTypeName)
